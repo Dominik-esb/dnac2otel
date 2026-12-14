@@ -28,24 +28,25 @@
 | `dnac_client_health_maintenance_affected_clients` | gauge | {client} | `type` | Clients affected by devices in maintenance mode. |
 | `dnac_client_health_score_percent` | gauge | % | `type` | Client health score: percentage of clients in good health. |
 | `dnac_client_health_unique_clients` | gauge | {client} | `type` | Unique clients known to client health, by type. |
-| `dnac_clients` | gauge | {client} | `band`, `site`, `ssid`, `status`, `type` | Clients by site, type, band, SSID and connection status (from the client list). |
-| `dnac_clients_data_rate_mbps` | histogram | {Mbps} | `band`, `site`, `type` | Distribution of client data rate / link speed. |
-| `dnac_clients_failure_reasons` | gauge | {client} | `reason`, `type` | Clients by latest failure reason (top N, rest grouped as other). |
-| `dnac_clients_health_score` | histogram | {score} | `band`, `site`, `type` | Distribution of client overall health scores (buckets: no data <=0, poor 1-3, fair 4-7, good 8-10). |
+| `dnac_clients` | gauge | {client} | `band`, `site`, `ssid`, `status`, `type` | Clients seen in the collector window (--collector.clients.window) by site, type, band, SSID and connection status (connected, connecting, disconnected). |
+| `dnac_clients_data_rate_mbps` | histogram | {Mbps} | `band`, `site`, `type` | Distribution of data rate / link speed of connected clients. |
+| `dnac_clients_failure_reasons` | gauge | {client} | `reason`, `type` | Failed clients by latest failure reason (top N, rest grouped as other). |
+| `dnac_clients_health_score` | histogram | {score} | `band`, `site`, `type` | Distribution of client overall health scores, clients with a score only (buckets: no data <=0, poor 1-3, fair 4-7, good 8-10). |
 | `dnac_clients_link_error_percent` | histogram | % | `site`, `type` | Distribution of the client link error percentage (max of rx and tx), per site and type. |
 | `dnac_clients_list_truncated` | gauge | - | - | 1 if the client list was cut by --collector.clients.max-pages. |
 | `dnac_clients_listed` | gauge | {client} | - | Clients fetched from the client list in the last run. |
-| `dnac_clients_onboarding_duration_seconds` | histogram | s | `band`, `site`, `type` | Distribution of client onboarding time (association to IP address) for clients that onboarded. |
-| `dnac_clients_onboarding_failures` | gauge | {client} | `site`, `ssid`, `stage`, `type` | Clients whose onboarding failed, by site, type, SSID and failure stage. |
+| `dnac_clients_onboarding_duration_seconds` | histogram | s | `band`, `site`, `type` | Distribution of onboarding time (association to IP address) of connected clients. |
+| `dnac_clients_onboarding_failures` | gauge | {client} | `site`, `ssid`, `stage`, `type` | Clients in the window that are not connected and report a failure reason, by site, type, SSID and failure stage. |
 | `dnac_clients_onboarding_step_duration_seconds` | histogram | s | `step`, `type` | Distribution of onboarding step durations (association, authentication, DHCP) by client type. |
-| `dnac_clients_reported` | gauge | {client} | `type` | Client count reported by the clients/count endpoint, by type. |
+| `dnac_clients_reported` | gauge | {client} | `type` | Client count reported by the clients/count endpoint for the window, by type. |
 | `dnac_clients_roaming_attempts` | gauge | {roam} | `site` | Sum of roaming attempts reported for current wireless clients, per site. |
 | `dnac_clients_roaming_duration_seconds` | histogram | s | `site` | Distribution of the maximum roaming duration per wireless client, per site. |
 | `dnac_clients_roaming_failures` | gauge | {roam} | `site` | Sum of failed roams reported for current wireless clients, per site. |
 | `dnac_clients_roaming_successes` | gauge | {roam} | `site` | Sum of successful roams reported for current wireless clients, per site. |
-| `dnac_clients_rssi_dbm` | histogram | {dBm} | `band`, `site`, `type` | Distribution of wireless client RSSI (Catalyst Center UI buckets). |
-| `dnac_clients_snr_db` | histogram | {dB} | `band`, `site`, `type` | Distribution of wireless client SNR (Catalyst Center UI buckets). |
+| `dnac_clients_rssi_dbm` | histogram | {dBm} | `band`, `site`, `type` | Distribution of RSSI of connected wireless clients (Catalyst Center UI buckets). |
+| `dnac_clients_snr_db` | histogram | {dB} | `band`, `site`, `type` | Distribution of SNR of connected wireless clients (Catalyst Center UI buckets). |
 | `dnac_clients_usage_bytes` | gauge | By | `band`, `site`, `type` | Client traffic (usage bytes) summed over current clients. |
+| `dnac_clients_window_seconds` | gauge | s | - | Time window of the client list (--collector.clients.window). |
 | `dnac_compliance_checks` | gauge | {check} | `status`, `type` | Compliance checks by type and status (compliance/detail). |
 | `dnac_compliance_devices` | gauge | {device} | `status` | Devices by overall compliance status (compliance/count). |
 | `dnac_device_clients` | gauge | {client} | `device`, `family`, `role`, `site`, `type` | Clients connected to the device. |

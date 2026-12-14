@@ -6,6 +6,32 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `clients`: the client list and count are requested for a time window
+  (`--collector.clients.window`, default 10m). Without one the API returns
+  every client seen in the last 24 hours, and most of those long-gone
+  clients were counted as failed onboardings.
+- `clients`: statuses are lowercase (`connected`, `connecting`,
+  `disconnected`).
+  - Only clients that are not connected and report a failure reason count
+    as onboarding failures; disconnected clients without a reason are
+    inactive.
+  - RSSI, SNR, data rate and onboarding time come from connected clients
+    only.
+  - Null values are skipped instead of counted as 0.
+  - Failure reasons are counted for failed clients only.
+- The mock models the 24-hour client population, honours
+  `startTime`/`endTime`, uses lowercase statuses and nulls for old clients,
+  and ignores filters the real API ignores.
+
+### Added (round 3)
+
+- `--collector.site_health.max-depth` (default 3): area sites deeper than
+  this are not exported, for deployments that model zones or rooms as
+  nested areas.
+- `dnac_clients_window_seconds`.
+
 ### Changed
 
 - Lower default cardinality for large deployments (a 400-building, 40,000

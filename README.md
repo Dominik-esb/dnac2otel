@@ -132,7 +132,7 @@ the interval) and `--collector.<name>.concurrency` (default 2).
 | `devices` | on | 5m | `/dna/data/api/v1/networkDevices` (paged, 500) |
 | `network_health` | on | 5m | `/dna/intent/api/v1/network-health` |
 | `client_health` | on | 5m | `/dna/intent/api/v1/client-health` |
-| `clients` | on | 15m | `/dna/data/api/v1/clients` (paged, 500), `.../clients/count` |
+| `clients` | on | 15m | `/dna/data/api/v1/clients` (paged, 500), `.../clients/count`, both with `startTime`/`endTime` |
 | `interfaces` | **off** | 15m | `/dna/data/api/v1/interfaces` (paged, 1000) |
 | `issues` | on | 5m | `/dna/data/api/v1/assuranceIssues` (paged, 25), `.../count` |
 | `services` | on | 10m | `/dna/data/api/v1/aaaServices`, `dhcpServices`, `dnsServices` (paged, 100) |
@@ -148,7 +148,9 @@ Options for each collector:
 | `--collector.devices.per-device` | `false` | Also export per-device series (health, CPU, memory, uptime, clients, temperature) |
 | `--collector.devices.site-depth` | `3` | Site depth for device and AP radio totals (3 = `Global/Region/Country`, 4 = building) |
 | `--collector.site_health.site-types` | `area` | Site types requested and exported (`area`, `building`, `floor`) |
+| `--collector.site_health.max-depth` | `3` | Export area sites only down to this depth (3 = `Global/Region/Country`, 0 = unlimited). Buildings and floors are not affected |
 | `--collector.site_health.device-roles` | `false` | Export site device counts and health for each of 9 device roles, not only `all` |
+| `--collector.clients.window` | `10m` | Time window of the client list. Without `startTime`/`endTime` the API returns every client seen in the last 24 hours, mostly long gone, so the window is always sent |
 | `--collector.clients.site-depth` | `3` | Site depth for client totals (3 = `Global/Region/Country`) |
 | `--collector.clients.ssid` | `true` | Add the `ssid` label |
 | `--collector.clients.max-ssids` | `20` | Keep the N largest SSIDs and group the rest as `other` |
@@ -157,6 +159,27 @@ Options for each collector:
 | `--collector.interfaces.site-depth` / `.max-pages` | `3` / `200` | |
 | `--collector.issues.site-depth` / `.max-pages` | `3` / `40` | |
 | `--collector.applications.top` / `.max-sites` | `10` / `50` | |
+
+### Client population
+
+The clients collector lists the clients seen in the last
+`--collector.clients.window` (10 minutes) and classifies them:
+
+- **connected**: `connectionStatus` is `connected`. RSSI, SNR, data rate and
+  onboarding time come from these clients only.
+- **connecting**: counted separately.
+- **failed**: not connected and reporting a failure reason (association,
+  AAA, DHCP or other field, or `latestFailureReason`). The stage comes from
+  the field that is set. Only these count as onboarding failures.
+- **disconnected without a reason**: inactive, not failed.
+
+Missing values (`null`) are skipped, never counted as 0. Onboarding success
+per site is connected / (connected + failed). The `clients/count` endpoint
+ignores the `connectionStatus` filter, so the per-status numbers come from
+the client list.
+
+The client-health API (`dnac_client_health_*`) counts connected clients, so
+its totals are lower than the window total.
 
 ## Load and rate limits
 
@@ -200,12 +223,18 @@ with the default configuration:
 | Deployment | Depth-3 sites | Prometheus series |
 |---|---|---|
 | 5 buildings, 100 devices, 2,000 clients (the Compose mock) | 4 | about 2,000 |
-| 100 buildings, 2,000 devices, 12,000 clients | 14 | about 4,900 |
-| 200 buildings, 4,000 devices, 23,000 clients | 24 | about 7,800 |
-| 400 buildings, 8,000 devices, 40,000 clients | 44 | about 13,700 |
+| 100 buildings, 2,000 devices, 10,000 clients | 14 | about 4,900 |
+| 200 buildings, 4,000 devices, 20,000 clients | 24 | about 7,900 |
+| 400 buildings, 8,000 devices, 40,000 clients | 44 | about 13,800 |
+
+Client numbers are the 24-hour population; about a third of it falls in the
+10-minute window. The mock also has nested area sites below country level
+(zones, rooms), which `--collector.site_health.max-depth` keeps out. With
+`max-depth=0` the largest mock gives about 15,400 series, and a deployment
+with hundreds of nested areas gives 13 series per area.
 
 As a rule of thumb, expect about 290 series per depth-3 site plus about 850,
-and 13 more for each extra area site (for example cities). Measured cost of
+and 13 more for each extra area site within `max-depth`. Measured cost of
 each opt-in on the largest mock above:
 
 - `--collector.site_health.site-types=area,building`: 13 series per building (+5,200).
@@ -253,24 +282,25 @@ Generated with `make docs` from a run against the mock:
 | `dnac_client_health_maintenance_affected_clients` | gauge | {client} | `type` | Clients affected by devices in maintenance mode. |
 | `dnac_client_health_score_percent` | gauge | % | `type` | Client health score: percentage of clients in good health. |
 | `dnac_client_health_unique_clients` | gauge | {client} | `type` | Unique clients known to client health, by type. |
-| `dnac_clients` | gauge | {client} | `band`, `site`, `ssid`, `status`, `type` | Clients by site, type, band, SSID and connection status (from the client list). |
-| `dnac_clients_data_rate_mbps` | histogram | {Mbps} | `band`, `site`, `type` | Distribution of client data rate / link speed. |
-| `dnac_clients_failure_reasons` | gauge | {client} | `reason`, `type` | Clients by latest failure reason (top N, rest grouped as other). |
-| `dnac_clients_health_score` | histogram | {score} | `band`, `site`, `type` | Distribution of client overall health scores (buckets: no data <=0, poor 1-3, fair 4-7, good 8-10). |
+| `dnac_clients` | gauge | {client} | `band`, `site`, `ssid`, `status`, `type` | Clients seen in the collector window (--collector.clients.window) by site, type, band, SSID and connection status (connected, connecting, disconnected). |
+| `dnac_clients_data_rate_mbps` | histogram | {Mbps} | `band`, `site`, `type` | Distribution of data rate / link speed of connected clients. |
+| `dnac_clients_failure_reasons` | gauge | {client} | `reason`, `type` | Failed clients by latest failure reason (top N, rest grouped as other). |
+| `dnac_clients_health_score` | histogram | {score} | `band`, `site`, `type` | Distribution of client overall health scores, clients with a score only (buckets: no data <=0, poor 1-3, fair 4-7, good 8-10). |
 | `dnac_clients_link_error_percent` | histogram | % | `site`, `type` | Distribution of the client link error percentage (max of rx and tx), per site and type. |
 | `dnac_clients_list_truncated` | gauge | - | - | 1 if the client list was cut by --collector.clients.max-pages. |
 | `dnac_clients_listed` | gauge | {client} | - | Clients fetched from the client list in the last run. |
-| `dnac_clients_onboarding_duration_seconds` | histogram | s | `band`, `site`, `type` | Distribution of client onboarding time (association to IP address) for clients that onboarded. |
-| `dnac_clients_onboarding_failures` | gauge | {client} | `site`, `ssid`, `stage`, `type` | Clients whose onboarding failed, by site, type, SSID and failure stage. |
+| `dnac_clients_onboarding_duration_seconds` | histogram | s | `band`, `site`, `type` | Distribution of onboarding time (association to IP address) of connected clients. |
+| `dnac_clients_onboarding_failures` | gauge | {client} | `site`, `ssid`, `stage`, `type` | Clients in the window that are not connected and report a failure reason, by site, type, SSID and failure stage. |
 | `dnac_clients_onboarding_step_duration_seconds` | histogram | s | `step`, `type` | Distribution of onboarding step durations (association, authentication, DHCP) by client type. |
-| `dnac_clients_reported` | gauge | {client} | `type` | Client count reported by the clients/count endpoint, by type. |
+| `dnac_clients_reported` | gauge | {client} | `type` | Client count reported by the clients/count endpoint for the window, by type. |
 | `dnac_clients_roaming_attempts` | gauge | {roam} | `site` | Sum of roaming attempts reported for current wireless clients, per site. |
 | `dnac_clients_roaming_duration_seconds` | histogram | s | `site` | Distribution of the maximum roaming duration per wireless client, per site. |
 | `dnac_clients_roaming_failures` | gauge | {roam} | `site` | Sum of failed roams reported for current wireless clients, per site. |
 | `dnac_clients_roaming_successes` | gauge | {roam} | `site` | Sum of successful roams reported for current wireless clients, per site. |
-| `dnac_clients_rssi_dbm` | histogram | {dBm} | `band`, `site`, `type` | Distribution of wireless client RSSI (Catalyst Center UI buckets). |
-| `dnac_clients_snr_db` | histogram | {dB} | `band`, `site`, `type` | Distribution of wireless client SNR (Catalyst Center UI buckets). |
+| `dnac_clients_rssi_dbm` | histogram | {dBm} | `band`, `site`, `type` | Distribution of RSSI of connected wireless clients (Catalyst Center UI buckets). |
+| `dnac_clients_snr_db` | histogram | {dB} | `band`, `site`, `type` | Distribution of SNR of connected wireless clients (Catalyst Center UI buckets). |
 | `dnac_clients_usage_bytes` | gauge | By | `band`, `site`, `type` | Client traffic (usage bytes) summed over current clients. |
+| `dnac_clients_window_seconds` | gauge | s | - | Time window of the client list (--collector.clients.window). |
 | `dnac_compliance_checks` | gauge | {check} | `status`, `type` | Compliance checks by type and status (compliance/detail). |
 | `dnac_compliance_devices` | gauge | {device} | `status` | Devices by overall compliance status (compliance/count). |
 | `dnac_device_clients` | gauge | {client} | `device`, `family`, `role`, `site`, `type` | Clients connected to the device. |
