@@ -48,8 +48,14 @@ func TestDefaults(t *testing.T) {
 	if c.Collectors["network_health"].Timeout != 270*time.Second {
 		t.Fatalf("timeout default %v", c.Collectors["network_health"].Timeout)
 	}
-	if strings.Join(c.SiteHealthSiteTypes, ",") != "building,area" {
+	if strings.Join(c.SiteHealthSiteTypes, ",") != "area" || c.SiteHealthDeviceRoles {
 		t.Fatalf("site types %v", c.SiteHealthSiteTypes)
+	}
+	if c.Collectors["site_health"].Interval != 10*time.Minute || c.DevicesSiteDepth != 3 {
+		t.Fatal("site_health interval or devices depth default")
+	}
+	if c.OTLPCompression != "gzip" || c.OTLPMaxBatch != 2000 {
+		t.Fatalf("otlp defaults %q %d", c.OTLPCompression, c.OTLPMaxBatch)
 	}
 }
 

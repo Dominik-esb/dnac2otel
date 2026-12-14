@@ -76,7 +76,8 @@ func TestEndToEnd(t *testing.T) {
 	if strings.Contains(body, "secret-pw") {
 		t.Fatal("password exposed on /metrics")
 	}
-	if code, page := get(t, h, "/"); code != 200 || !strings.Contains(page, "client_health") || strings.Contains(page, "secret-pw") {
+	if code, page := get(t, h, "/"); code != 200 || !strings.Contains(page, "client_health") || !strings.Contains(page, "Prometheus series") ||
+		!strings.Contains(page, "Total (collector snapshots") || strings.Contains(page, "secret-pw") {
 		t.Fatalf("status page %d", code)
 	}
 	if code, _ := get(t, h, "/healthz"); code != 200 {
@@ -120,5 +121,23 @@ func TestDocs(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("docs lack %s", want)
 		}
+	}
+}
+
+// TestDefaultCardinalityBudget guards the default configuration against
+// series explosions: a large deployment (400 buildings, about 8,000 devices,
+// 40,000 clients) must stay well below 15,000 Prometheus series.
+func TestDefaultCardinalityBudget(t *testing.T) {
+	ms, err := Collect(context.Background(), Build{Version: "test"}, mock.Options{Buildings: 400, Clients: 40000}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := 0
+	for _, m := range ms {
+		total += PromSeries(m)
+	}
+	t.Logf("default configuration, 400 buildings, 40000 clients: %d Prometheus series", total)
+	if total > 15000 {
+		t.Fatalf("%d series exceed the 15,000 budget", total)
 	}
 }

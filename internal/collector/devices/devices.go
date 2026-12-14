@@ -44,8 +44,8 @@ const (
 
 var (
 	healthBounds = []float64{0, 3, 7, 10}
-	pctBounds    = []float64{10, 20, 30, 40, 50, 60, 70, 80, 90}
-	noiseBounds  = []float64{-100, -95, -90, -85, -80, -75}
+	pctBounds    = []float64{20, 40, 60, 80}
+	noiseBounds  = []float64{-95, -90, -85, -80}
 )
 
 // Collect implements collector.Collector.
@@ -74,13 +74,13 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 		siteA, famA, roleA := attribute.String("site", site), attribute.String("family", family), attribute.String("role", role)
 		s.Add(MDevices, "Network devices by site, family, role, reachability and health bucket (poor 1-3, fair 4-7, good 8-10).", "{device}", 1,
 			siteA, famA, roleA, attribute.String("reachability", reach), attribute.String("health", bucket))
+		// Only sites with devices in maintenance get a series.
 		if d.MaintenanceModeEnabled {
-			s.Add(MMaintenance, "Network devices in maintenance mode.", "{device}", 1, siteA, famA)
-		} else {
-			s.Add(MMaintenance, "Network devices in maintenance mode.", "{device}", 0, siteA, famA)
+			s.Add(MMaintenance, "Network devices in maintenance mode (only sites and families with at least one).", "{device}", 1, siteA, famA)
 		}
+		// Per-site health buckets are in dnac_devices{health}; the histogram is per family.
 		if v, ok := collector.V(score); ok {
-			s.Observe(MHealth, "Distribution of device health scores by site and family.", "{score}", healthBounds, v, siteA, famA)
+			s.Observe(MHealth, "Distribution of device health scores by family.", "{score}", healthBounds, v, famA)
 		}
 		if m := d.MetricsDetails; m != nil {
 			if v, ok := collector.V(m.CPUUtilization); ok {

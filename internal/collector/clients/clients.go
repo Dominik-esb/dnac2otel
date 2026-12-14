@@ -1,7 +1,9 @@
 // Package clients rebuilds the Catalyst Center "Client Health" page from the
 // client list (GET /dna/data/api/v1/clients). Clients are never exported
 // individually: every metric is aggregated per site (truncated to a
-// configurable depth), client type, band and SSID.
+// configurable depth), client type, band and SSID. Distributions (histograms)
+// carry only site, type and band (band "none" for wired clients); the SSID
+// label is limited to the client counts and onboarding failures.
 package clients
 
 import (
@@ -45,20 +47,20 @@ const (
 	MListed           = "dnac_clients_listed"
 	unitClients       = "{client}"
 	descClients       = "Clients by site, type, band, SSID and connection status (from the client list)."
-	descHealth        = "Distribution of client health scores (kind = overall, onboarding, connected; buckets: no data <=0, poor 1-3, fair 4-7, good 8-10)."
+	descHealth        = "Distribution of client overall health scores (buckets: no data <=0, poor 1-3, fair 4-7, good 8-10)."
 	descRSSI          = "Distribution of wireless client RSSI (Catalyst Center UI buckets)."
 	descSNR           = "Distribution of wireless client SNR (Catalyst Center UI buckets)."
 	descOnboarding    = "Distribution of client onboarding time (association to IP address) for clients that onboarded."
-	descOnboardFail   = "Clients whose onboarding failed, by failure stage."
-	descStep          = "Distribution of onboarding step durations (association, authentication, DHCP)."
-	descRoamAttempts  = "Sum of roaming attempts reported for current wireless clients."
-	descRoamSuccess   = "Sum of successful roams reported for current wireless clients."
-	descRoamFailed    = "Sum of failed roams reported for current wireless clients."
-	descRoamDuration  = "Distribution of the maximum roaming duration per wireless client."
+	descOnboardFail   = "Clients whose onboarding failed, by site, type, SSID and failure stage."
+	descStep          = "Distribution of onboarding step durations (association, authentication, DHCP) by client type."
+	descRoamAttempts  = "Sum of roaming attempts reported for current wireless clients, per site."
+	descRoamSuccess   = "Sum of successful roams reported for current wireless clients, per site."
+	descRoamFailed    = "Sum of failed roams reported for current wireless clients, per site."
+	descRoamDuration  = "Distribution of the maximum roaming duration per wireless client, per site."
 	descFailureReason = "Clients by latest failure reason (top N, rest grouped as other)."
 	descDataRate      = "Distribution of client data rate / link speed."
 	descUsage         = "Client traffic (usage bytes) summed over current clients."
-	descLinkError     = "Distribution of the client link error percentage (max of rx and tx)."
+	descLinkError     = "Distribution of the client link error percentage (max of rx and tx), per site and type."
 )
 
 // Histogram buckets. RSSI and SNR match the Catalyst Center Client Health page:
@@ -69,10 +71,10 @@ var (
 	RSSIBounds       = []float64{-72, -65, -55, -45}
 	SNRBounds        = []float64{9, 14, 19, 39}
 	OnboardingBounds = []float64{2, 4, 6, 8, 10}
-	StepBounds       = []float64{0.1, 0.25, 0.5, 1, 2, 5, 10}
-	RoamBounds       = []float64{0.05, 0.1, 0.25, 0.5, 1, 2, 5}
-	DataRateBounds   = []float64{6, 12, 24, 54, 100, 200, 400, 800, 1200, 2400}
-	LinkErrorBounds  = []float64{0.1, 0.5, 1, 2, 5, 10}
+	StepBounds       = []float64{0.5, 1, 2, 5}
+	RoamBounds       = []float64{0.1, 0.5, 1, 2}
+	DataRateBounds   = []float64{12, 54, 200, 600, 1200}
+	LinkErrorBounds  = []float64{1, 5, 10}
 )
 
 // noReason lists latestFailureReason values that mean "no failure".
@@ -187,35 +189,34 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 		if !cfg.ClientsSSID {
 			ssid = ""
 		}
-		attrs := []attribute.KeyValue{
-			attribute.String("site", collector.SiteAtDepth(c.SiteHierarchy, cfg.ClientsSiteDepth)),
-			attribute.String("type", typ),
-			attribute.String("band", band),
-		}
+		site := attribute.String("site", collector.SiteAtDepth(c.SiteHierarchy, cfg.ClientsSiteDepth))
+		// attrs: distributions and sums (no SSID).
+		attrs := []attribute.KeyValue{site, attribute.String("type", typ), attribute.String("band", band)}
+		// siteType: site and type only (roaming, link errors, failures).
+		siteType := attrs[:2:2]
+		// counted: client counts (site, type, band, SSID).
+		counted := attrs
+		// failed: onboarding failures (site, type, SSID; no band, a failed
+		// client often has none).
+		failed := siteType
 		if cfg.ClientsSSID {
-			attrs = append(attrs, attribute.String("ssid", ssid))
+			counted = append(counted[:len(counted):len(counted)], attribute.String("ssid", ssid))
+			failed = append(failed[:len(failed):len(failed)], attribute.String("ssid", ssid))
 		}
-		with := func(kv ...attribute.KeyValue) []attribute.KeyValue {
-			out := make([]attribute.KeyValue, 0, len(attrs)+len(kv))
-			return append(append(out, attrs...), kv...)
+		with := func(base []attribute.KeyValue, kv ...attribute.KeyValue) []attribute.KeyValue {
+			out := make([]attribute.KeyValue, 0, len(base)+len(kv))
+			return append(append(out, base...), kv...)
 		}
 		connected := strings.EqualFold(c.ConnectionStatus, "CONNECTED")
-		s.Add(MClients, descClients, unitClients, 1, with(attribute.String("status", collector.Label(c.ConnectionStatus)))...)
+		s.Add(MClients, descClients, unitClients, 1, with(counted, attribute.String("status", collector.Label(c.ConnectionStatus)))...)
 
-		if h := c.Health; h != nil {
-			for kind, p := range map[string]*float64{"overall": h.OverallScore, "onboarding": h.OnboardingScore, "connected": h.ConnectedScore} {
-				v, ok := collector.V(p)
-				if !ok {
-					if kind != "overall" {
-						continue
-					}
-					v = 0
-				}
-				s.Observe(MHealth, descHealth, "{score}", HealthBounds, v, with(attribute.String("kind", kind))...)
+		score := 0.0 // no data
+		if c.Health != nil {
+			if v, ok := collector.V(c.Health.OverallScore); ok {
+				score = v
 			}
-		} else {
-			s.Observe(MHealth, descHealth, "{score}", HealthBounds, 0, with(attribute.String("kind", "overall"))...)
 		}
+		s.Observe(MHealth, descHealth, "{score}", HealthBounds, score, attrs...)
 
 		if cn := c.Connection; cn != nil {
 			if wireless {
@@ -234,24 +235,24 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 		if o := c.Onboarding; o != nil {
 			stage := Stage(o, connected)
 			if stage != "" {
-				s.Add(MOnboardFail, descOnboardFail, unitClients, 1, with(attribute.String("stage", stage))...)
+				s.Add(MOnboardFail, descOnboardFail, unitClients, 1, with(failed, attribute.String("stage", stage))...)
 			} else if v, ok := ms(o.AvgRunDuration); ok && v > 0 {
 				s.Observe(MOnboarding, descOnboarding, "s", OnboardingBounds, v, attrs...)
 			}
 			for step, p := range map[string]*float64{"association": o.AvgAssocDuration, "authentication": o.AvgAuthDuration, "dhcp": o.AvgDhcpDuration} {
 				if v, ok := ms(p); ok && v > 0 {
-					s.Observe(MStepDuration, descStep, "s", StepBounds, v, with(attribute.String("step", step))...)
+					s.Observe(MStepDuration, descStep, "s", StepBounds, v, attribute.String("type", typ), attribute.String("step", step))
 				}
 			}
 			if wireless {
 				att, _ := collector.V(o.TotalRoamingAttempts)
 				suc, _ := collector.V(o.SuccessfulRoamingCount)
 				fail, _ := collector.V(o.FailedRoamingCount)
-				s.Add(MRoamAttempts, descRoamAttempts, "{roam}", att, attrs...)
-				s.Add(MRoamSuccess, descRoamSuccess, "{roam}", suc, attrs...)
-				s.Add(MRoamFailed, descRoamFailed, "{roam}", fail, attrs...)
+				s.Add(MRoamAttempts, descRoamAttempts, "{roam}", att, site)
+				s.Add(MRoamSuccess, descRoamSuccess, "{roam}", suc, site)
+				s.Add(MRoamFailed, descRoamFailed, "{roam}", fail, site)
 				if v, ok := ms(o.MaxRoamingDuration); ok && v > 0 && att > 0 {
-					s.Observe(MRoamDuration, descRoamDuration, "s", RoamBounds, v, attrs...)
+					s.Observe(MRoamDuration, descRoamDuration, "s", RoamBounds, v, site)
 				}
 			}
 			if r := strings.TrimSpace(collector.Deref(o.LatestFailureReason)); !noReason[strings.ToLower(r)] {
@@ -266,7 +267,7 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 			rx, okr := collector.V(t.RxLinkErrorPercentage)
 			tx, okt := collector.V(t.TxLinkErrorPercentage)
 			if okr || okt {
-				s.Observe(MLinkError, descLinkError, "%", LinkErrorBounds, math.Max(rx, tx), attrs...)
+				s.Observe(MLinkError, descLinkError, "%", LinkErrorBounds, math.Max(rx, tx), siteType...)
 			}
 		}
 	}

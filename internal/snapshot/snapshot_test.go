@@ -83,3 +83,13 @@ func TestDeclareHistogram(t *testing.T) {
 		t.Fatal("declared histogram should exist without series")
 	}
 }
+
+func TestPromSeries(t *testing.T) {
+	s := New("x")
+	s.Set("g", "", "", 1, attribute.String("a", "1"))
+	s.Set("g", "", "", 1, attribute.String("a", "2"))
+	s.Observe("h", "", "", []float64{1, 2}, 1.5, attribute.String("a", "1"))
+	if s.Series() != 3 || s.PromSeries() != 2+5 {
+		t.Fatalf("series %d, prom series %d", s.Series(), s.PromSeries())
+	}
+}

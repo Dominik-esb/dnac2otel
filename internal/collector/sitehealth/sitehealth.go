@@ -24,10 +24,8 @@ func (Collector) Name() string { return "site_health" }
 // Metric names.
 const (
 	MDeviceCount   = "dnac_site_devices"
-	MDeviceGood    = "dnac_site_devices_good_health"
 	MDeviceGoodPct = "dnac_site_devices_good_health_percent"
 	MClientCount   = "dnac_site_clients"
-	MClientGood    = "dnac_site_clients_good_health"
 	MClientGoodPct = "dnac_site_clients_good_health_percent"
 	MUsage         = "dnac_site_client_data_usage_bytes"
 	MIssues        = "dnac_site_issues"
@@ -35,49 +33,48 @@ const (
 )
 
 type roleFields struct {
-	role             string
-	count, good, pct *float64
+	role       string
+	count, pct *float64
 }
 
-func emit(s *snapshot.Snapshot, r api.SiteHealthSummary, base []attribute.KeyValue) {
+// emit exports one site. Device roles other than "all" are only exported
+// with --collector.site_health.device-roles (they multiply the series per site).
+func emit(s *snapshot.Snapshot, r api.SiteHealthSummary, base []attribute.KeyValue, withRoles bool) {
 	with := func(kv attribute.KeyValue) []attribute.KeyValue {
 		return append(slices.Clone(base), kv)
 	}
 	roles := []roleFields{
-		{"all", r.NetworkDeviceCount, r.NetworkDeviceGoodHealthCount, r.NetworkDeviceGoodHealthPercentage},
-		{"access", r.AccessDeviceCount, r.AccessDeviceGoodHealthCount, r.AccessDeviceGoodHealthPercentage},
-		{"core", r.CoreDeviceCount, r.CoreDeviceGoodHealthCount, r.CoreDeviceGoodHealthPercentage},
-		{"distribution", r.DistributionDeviceCount, r.DistributionDeviceGoodHealthCount, r.DistributionDeviceGoodHealthPercentage},
-		{"router", r.RouterDeviceCount, r.RouterDeviceGoodHealthCount, r.RouterDeviceGoodHealthPercentage},
-		{"wireless", r.WirelessDeviceCount, r.WirelessDeviceGoodHealthCount, r.WirelessDeviceGoodHealthPercentage},
-		{"ap", r.APDeviceCount, r.APDeviceGoodHealthCount, r.APDeviceGoodHealthPercentage},
-		{"wlc", r.WLCDeviceCount, r.WLCDeviceGoodHealthCount, r.WLCDeviceGoodHealthPercentage},
-		{"switch", r.SwitchDeviceCount, r.SwitchDeviceGoodHealthCount, r.SwitchDeviceGoodHealthPercentage},
+		{"all", r.NetworkDeviceCount, r.NetworkDeviceGoodHealthPercentage},
+		{"access", r.AccessDeviceCount, r.AccessDeviceGoodHealthPercentage},
+		{"core", r.CoreDeviceCount, r.CoreDeviceGoodHealthPercentage},
+		{"distribution", r.DistributionDeviceCount, r.DistributionDeviceGoodHealthPercentage},
+		{"router", r.RouterDeviceCount, r.RouterDeviceGoodHealthPercentage},
+		{"wireless", r.WirelessDeviceCount, r.WirelessDeviceGoodHealthPercentage},
+		{"ap", r.APDeviceCount, r.APDeviceGoodHealthPercentage},
+		{"wlc", r.WLCDeviceCount, r.WLCDeviceGoodHealthPercentage},
+		{"switch", r.SwitchDeviceCount, r.SwitchDeviceGoodHealthPercentage},
+	}
+	if !withRoles {
+		roles = roles[:1]
 	}
 	for _, rf := range roles {
 		a := with(attribute.String("role", rf.role))
 		if v, ok := collector.V(rf.count); ok {
 			s.Set(MDeviceCount, "Network devices per site and role (site health summary).", "{device}", v, a...)
 		}
-		if v, ok := collector.V(rf.good); ok {
-			s.Set(MDeviceGood, "Network devices in good health per site and role.", "{device}", v, a...)
-		}
 		if v, ok := collector.V(rf.pct); ok {
 			s.Set(MDeviceGoodPct, "Percentage of network devices in good health per site and role.", "%", v, a...)
 		}
 	}
 	types := []roleFields{
-		{"all", r.ClientCount, r.ClientGoodHealthCount, r.ClientGoodHealthPercentage},
-		{"wired", r.WiredClientCount, r.WiredClientGoodHealthCount, r.WiredClientGoodHealthPercentage},
-		{"wireless", r.WirelessClientCount, r.WirelessClientGoodHealthCount, r.WirelessClientGoodHealthPercentage},
+		{"all", r.ClientCount, r.ClientGoodHealthPercentage},
+		{"wired", r.WiredClientCount, r.WiredClientGoodHealthPercentage},
+		{"wireless", r.WirelessClientCount, r.WirelessClientGoodHealthPercentage},
 	}
 	for _, tf := range types {
 		a := with(attribute.String("type", tf.role))
 		if v, ok := collector.V(tf.count); ok {
 			s.Set(MClientCount, "Clients per site and type (site health summary).", "{client}", v, a...)
-		}
-		if v, ok := collector.V(tf.good); ok {
-			s.Set(MClientGood, "Clients in good health per site and type.", "{client}", v, a...)
 		}
 		if v, ok := collector.V(tf.pct); ok {
 			s.Set(MClientGoodPct, "Percentage of clients in good health per site and type.", "%", v, a...)
@@ -86,7 +83,7 @@ func emit(s *snapshot.Snapshot, r api.SiteHealthSummary, base []attribute.KeyVal
 	if v, ok := collector.V(r.ClientDataUsage); ok {
 		s.Set(MUsage, "Client data usage per site in the summary window.", "By", v, base...)
 	}
-	for p, ptr := range map[string]*float64{"all": r.IssueCount, "p1": r.P1IssueCount, "p2": r.P2IssueCount, "p3": r.P3IssueCount, "p4": r.P4IssueCount} {
+	for p, ptr := range map[string]*float64{"p1": r.P1IssueCount, "p2": r.P2IssueCount, "p3": r.P3IssueCount, "p4": r.P4IssueCount} {
 		if v, ok := collector.V(ptr); ok {
 			s.Set(MIssues, "Open issues per site and priority (site health summary).", "{issue}", v, with(attribute.String("priority", p))...)
 		}
@@ -95,13 +92,16 @@ func emit(s *snapshot.Snapshot, r api.SiteHealthSummary, base []attribute.KeyVal
 
 // Collect implements collector.Collector.
 func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Snapshot) error {
-	res, err := client.GetAllPages[api.SiteHealthSummary](ctx, env.Client, api.PathSiteHealthSummaries, nil, client.PageOptions{
-		PageSize: api.MaxPageSiteHealthSummaries, Concurrency: env.Concurrency, MaxPages: 500,
-	})
+	types := env.Config.SiteHealthSiteTypes
+	// Only the configured site types are requested (siteType filter), which
+	// keeps the number of 20-row pages low on large deployments.
+	res, err := client.GetAllPages[api.SiteHealthSummary](ctx, env.Client, api.PathSiteHealthSummaries,
+		map[string][]string{"siteType": types}, client.PageOptions{
+			PageSize: api.MaxPageSiteHealthSummaries, Concurrency: env.Concurrency, MaxPages: 500,
+		})
 	if err != nil {
 		return err
 	}
-	types := env.Config.SiteHealthSiteTypes
 	var refs []collector.SiteRef
 	perType := map[string]int{}
 	for _, r := range res.Items {
@@ -115,7 +115,7 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 			attribute.String("site", r.SiteHierarchy),
 			attribute.String("site_type", collector.Label(st)),
 			attribute.String("site_id", r.ID),
-		})
+		}, env.Config.SiteHealthDeviceRoles)
 	}
 	for t, n := range perType {
 		s.Set(MSites, "Sites with health data, by site type.", "{site}", float64(n), attribute.String("site_type", t))
@@ -131,6 +131,6 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 		attribute.String("site", "Global"),
 		attribute.String("site_type", "global"),
 		attribute.String("site_id", ""),
-	})
+	}, env.Config.SiteHealthDeviceRoles)
 	return nil
 }

@@ -55,7 +55,7 @@ func TestClientsAggregation(t *testing.T) {
 			t.Errorf("no failures in stage %s", st)
 		}
 	}
-	if s.Sum(clients.MHealth, attribute.String("kind", "overall")) != float64(len(d.Clients)) {
+	if s.Sum(clients.MHealth) != float64(len(d.Clients)) {
 		t.Fatal("overall health histogram does not cover every client")
 	}
 	if s.Sum(clients.MRoamAttempts) == 0 || s.Sum(clients.MRoamFailed) == 0 {
@@ -141,5 +141,26 @@ func TestStage(t *testing.T) {
 		if got := clients.Stage(c.o, c.connected); got != c.want {
 			t.Errorf("case %d: got %q want %q", i, got, c.want)
 		}
+	}
+}
+
+func TestClientsHistogramsHaveNoSSID(t *testing.T) {
+	h := collectortest.New(t, mock.Options{Clients: 300}, nil)
+	s := h.Run(t, clients.Collector{})
+	for _, m := range []string{clients.MHealth, clients.MRSSI, clients.MSNR, clients.MOnboarding, clients.MDataRate, clients.MStepDuration} {
+		for _, set := range s.Points(m) {
+			if _, ok := set.Value("ssid"); ok {
+				t.Fatalf("%s has an ssid label", m)
+			}
+		}
+	}
+	ssid := false
+	for _, set := range s.Points(clients.MClients) {
+		if _, ok := set.Value("ssid"); ok {
+			ssid = true
+		}
+	}
+	if !ssid {
+		t.Fatal("dnac_clients lost the ssid label")
 	}
 }

@@ -28,7 +28,10 @@ type Status struct {
 	LastSuccess  time.Time
 	LastDuration time.Duration
 	LastError    string
-	Series       int
+	// Series is the number of data points in the current snapshot (OTLP
+	// data points); PromSeries counts histogram buckets, _sum and _count.
+	Series     int
+	PromSeries int
 }
 
 // Runner runs collectors on their intervals.
@@ -204,7 +207,7 @@ func (r *Runner) RunOnce(ctx context.Context, name string) error {
 	r.store.Publish(snap, maxAge)
 	st.LastError = ""
 	st.LastSuccess = snap.Time
-	st.Series = snap.Series()
-	log.Info("collector run finished", "duration", dur.Round(time.Millisecond), "series", st.Series)
+	st.Series, st.PromSeries = snap.Series(), snap.PromSeries()
+	log.Info("collector run finished", "duration", dur.Round(time.Millisecond), "points", st.Series, "prometheus_series", st.PromSeries)
 	return nil
 }

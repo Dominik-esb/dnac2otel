@@ -141,6 +141,17 @@ func (s *Snapshot) Series() int {
 	return n
 }
 
+// PromSeries returns the number of Prometheus series the snapshot produces:
+// a histogram data point counts once per bucket (including +Inf) plus _sum
+// and _count.
+func (s *Snapshot) PromSeries() int {
+	n := 0
+	for _, m := range s.metrics {
+		n += len(m.gauges) + len(m.hists)*(len(m.Bounds)+3)
+	}
+	return n
+}
+
 // Metrics returns the metrics in insertion order.
 func (s *Snapshot) Metrics() []*Metric {
 	out := make([]*Metric, 0, len(s.order))

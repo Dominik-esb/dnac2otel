@@ -35,7 +35,7 @@ type CollectorDefault struct {
 var Defaults = []CollectorDefault{
 	{"network_health", true, 5 * time.Minute, "overall network health"},
 	{"client_health", true, 5 * time.Minute, "overall client health"},
-	{"site_health", true, 5 * time.Minute, "per-site health summaries"},
+	{"site_health", true, 10 * time.Minute, "per-site health summaries"},
 	{"devices", true, 5 * time.Minute, "network devices (aggregated by default)"},
 	{"clients", true, 15 * time.Minute, "client details aggregated per site (heavy)"},
 	{"interfaces", false, 15 * time.Minute, "interfaces aggregated per site and role (heavy)"},
@@ -66,6 +66,11 @@ type Config struct {
 	OTLPProtocol string
 	OTLPInterval time.Duration
 	OTLPInsecure bool
+	// OTLPCompression is "gzip" or "none".
+	OTLPCompression string
+	// OTLPMaxBatch is the maximum number of data points per OTLP export
+	// request; larger collections are split into several requests.
+	OTLPMaxBatch int
 
 	ListenAddress string
 	MetricsPath   string
@@ -76,6 +81,7 @@ type Config struct {
 
 	DevicesPerDevice      bool
 	DevicesSiteDepth      int
+	SiteHealthDeviceRoles bool
 	SiteHealthSiteTypes   []string
 	ClientsSiteDepth      int
 	ClientsSSID           bool
@@ -120,7 +126,7 @@ func Parse(args []string, getenv func(string) string) (*Config, error) {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	c := &Config{Collectors: map[string]*CollectorConfig{}, SiteHealthSiteTypes: []string{"building", "area"}}
+	c := &Config{Collectors: map[string]*CollectorConfig{}, SiteHealthSiteTypes: []string{"area"}}
 	fs := flag.NewFlagSet("dnac2otel", flag.ContinueOnError)
 	fs.StringVar(&c.DNACURL, "dnac.url", "", "Catalyst Center base URL, e.g. https://dnac.example.com")
 	fs.StringVar(&c.Username, "dnac.username", "", "API user (read-only role recommended)")
@@ -136,6 +142,8 @@ func Parse(args []string, getenv func(string) string) (*Config, error) {
 	fs.StringVar(&c.OTLPProtocol, "otlp.protocol", "grpc", "OTLP protocol: grpc or http")
 	fs.DurationVar(&c.OTLPInterval, "otlp.interval", 60*time.Second, "OTLP export interval")
 	fs.BoolVar(&c.OTLPInsecure, "otlp.insecure", false, "use plaintext (no TLS) for OTLP")
+	fs.StringVar(&c.OTLPCompression, "otlp.compression", "gzip", "OTLP compression: gzip or none")
+	fs.IntVar(&c.OTLPMaxBatch, "otlp.max-batch-series", 2000, "maximum data points per OTLP export request (larger exports are split; 0 = no limit)")
 	fs.StringVar(&c.ListenAddress, "web.listen-address", ":9877", "address for /metrics, /healthz, /readyz and the status page")
 	fs.StringVar(&c.MetricsPath, "web.telemetry-path", "/metrics", "path of the Prometheus endpoint")
 	fs.StringVar(&c.LogLevel, "log.level", "info", "log level: debug, info, warn, error")
@@ -150,8 +158,9 @@ func Parse(args []string, getenv func(string) string) (*Config, error) {
 		fs.IntVar(&cc.Concurrency, "collector."+d.Name+".concurrency", 2, "parallel API requests of the "+d.Name+" collector")
 	}
 	fs.BoolVar(&c.DevicesPerDevice, "collector.devices.per-device", false, "also export per-device series (health, CPU, memory, uptime, clients, temperature)")
-	fs.IntVar(&c.DevicesSiteDepth, "collector.devices.site-depth", 4, "site hierarchy depth used to aggregate devices and AP radios (4 = building)")
-	fs.Var(stringList{&c.SiteHealthSiteTypes}, "collector.site_health.site-types", "site types exported by site_health (comma list of area,building,floor)")
+	fs.IntVar(&c.DevicesSiteDepth, "collector.devices.site-depth", 3, "site hierarchy depth used to aggregate devices and AP radios (3 = Global/Region/Country, 4 = building)")
+	fs.BoolVar(&c.SiteHealthDeviceRoles, "collector.site_health.device-roles", false, "export site device counts and health per device role (9 roles; multiplies series per site)")
+	fs.Var(stringList{&c.SiteHealthSiteTypes}, "collector.site_health.site-types", "site types requested and exported by site_health (comma list of area,building,floor; buildings and floors multiply series)")
 	fs.IntVar(&c.ClientsSiteDepth, "collector.clients.site-depth", 3, "site hierarchy depth used to aggregate clients (3 = Global/Region/Country)")
 	fs.BoolVar(&c.ClientsSSID, "collector.clients.ssid", true, "add the ssid label to client metrics")
 	fs.IntVar(&c.ClientsMaxSSIDs, "collector.clients.max-ssids", 20, "keep the N largest SSIDs, group the rest as \"other\"")
@@ -215,6 +224,12 @@ func (c *Config) validate() error {
 	}
 	if c.OTLPProtocol != "grpc" && c.OTLPProtocol != "http" {
 		errs = append(errs, fmt.Errorf("--otlp.protocol must be grpc or http, got %q", c.OTLPProtocol))
+	}
+	if c.OTLPCompression != "gzip" && c.OTLPCompression != "none" {
+		errs = append(errs, fmt.Errorf("--otlp.compression must be gzip or none, got %q", c.OTLPCompression))
+	}
+	if c.OTLPMaxBatch < 0 {
+		errs = append(errs, errors.New("--otlp.max-batch-series must not be negative"))
 	}
 	if c.RateLimit <= 0 || c.Burst <= 0 {
 		errs = append(errs, errors.New("--client.rate-limit and --client.burst must be positive"))

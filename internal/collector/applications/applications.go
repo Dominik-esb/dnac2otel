@@ -5,6 +5,7 @@ package applications
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 
@@ -36,8 +37,10 @@ const (
 // Collect implements collector.Collector.
 func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Snapshot) error {
 	sites := env.Shared.Sites()
-	if len(sites) == 0 {
-		res, err := client.GetAllPages[api.SiteHealthSummary](ctx, env.Client, api.PathSiteHealthSummaries, nil, client.PageOptions{
+	if !slices.ContainsFunc(sites, func(s collector.SiteRef) bool { return s.Type == "building" }) {
+		sites = nil
+		q := map[string][]string{"siteType": {"building"}, "view": {"site"}}
+		res, err := client.GetAllPages[api.SiteHealthSummary](ctx, env.Client, api.PathSiteHealthSummaries, q, client.PageOptions{
 			PageSize: api.MaxPageSiteHealthSummaries, Concurrency: env.Concurrency, MaxPages: 500,
 		})
 		if err != nil {
