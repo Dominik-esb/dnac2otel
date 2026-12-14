@@ -311,7 +311,7 @@ func (c *Client) login(ctx context.Context) (string, error) {
 		c.obs.Request(AuthPath, 0, time.Since(start))
 		return "", fmt.Errorf("%w: %v", errAuth, redact(err))
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	c.obs.Request(AuthPath, resp.StatusCode, time.Since(start))
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode != http.StatusOK {

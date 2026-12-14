@@ -138,13 +138,27 @@ func WriteSizing(ctx context.Context, w io.Writer, build Build, mo mock.Options,
 		}
 		return names[i] < names[j]
 	})
+	ew := &errWriter{w: w}
 	for _, n := range names {
 		if counts[n] > 0 {
-			fmt.Fprintf(w, "%7d  %s\n", counts[n], n)
+			ew.printf("%7d  %s\n", counts[n], n)
 		}
 	}
-	fmt.Fprintf(w, "%7d  total Prometheus series\n", total)
-	return total, nil
+	ew.printf("%7d  total Prometheus series\n", total)
+	return total, ew.err
+}
+
+// errWriter keeps the first write error so a sequence of prints can be
+// checked once.
+type errWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (e *errWriter) printf(format string, a ...any) {
+	if e.err == nil {
+		_, e.err = fmt.Fprintf(e.w, format, a...)
+	}
 }
 
 // PromName returns the Prometheus name of an OTel metric as exported by
@@ -218,8 +232,9 @@ func WriteDocs(ctx context.Context, w io.Writer, build Build) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(w, "| Metric | Type | Unit | Labels | Description |")
-	fmt.Fprintln(w, "|---|---|---|---|---|")
+	ew := &errWriter{w: w}
+	ew.printf("| Metric | Type | Unit | Labels | Description |\n")
+	ew.printf("|---|---|---|---|---|\n")
 	seen := map[string]bool{}
 	for _, r := range Rows(ms) {
 		labels := "-"
@@ -230,15 +245,15 @@ func WriteDocs(ctx context.Context, w io.Writer, build Build) error {
 		if unit == "" {
 			unit = "-"
 		}
-		fmt.Fprintf(w, "| `%s` | %s | %s | %s | %s |\n", r.Name, r.Type, strings.ReplaceAll(unit, "|", "\\|"), labels, strings.ReplaceAll(r.Description, "|", "\\|"))
+		ew.printf("| `%s` | %s | %s | %s | %s |\n", r.Name, r.Type, strings.ReplaceAll(unit, "|", "\\|"), labels, strings.ReplaceAll(r.Description, "|", "\\|"))
 		seen[r.Name] = true
 	}
 	for _, r := range eventOnly {
 		if !seen[r.Name] {
-			fmt.Fprintf(w, "| `%s` | %s | %s | %s | %s |\n", r.Name, r.Type, r.Unit, labelList(r.Labels), r.Description)
+			ew.printf("| `%s` | %s | %s | %s | %s |\n", r.Name, r.Type, r.Unit, labelList(r.Labels), r.Description)
 		}
 	}
-	return nil
+	return ew.err
 }
 
 // eventOnly lists self metrics that only appear once their event happened
