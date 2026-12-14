@@ -1,0 +1,11 @@
+.git
+.github
+.env
+*.env
+deploy/compose/secrets
+dist
+bin
+recordings
+grafana
+*.md
+!README.md

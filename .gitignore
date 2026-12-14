@@ -20,3 +20,6 @@ coverage.out
 .DS_Store
 .idea/
 .vscode/
+
+# Optional local module vendoring for offline / proxied Docker builds
+/vendor/

@@ -1,0 +1,99 @@
+# Local stack: grafana/otel-lgtm (OpenTelemetry Collector, Prometheus, Loki,
+# Tempo, Grafana) plus dnac2otel.
+#
+#   Try it with synthetic data:   docker compose --profile mock up -d
+#   Real Catalyst Center:         cp .env.example .env  (edit it), put the
+#                                 password in secrets/dnac_password, then
+#                                 docker compose --profile real up -d
+#
+# Grafana: http://localhost:3000 (anonymous admin, local use only).
+name: dnac2otel
+
+x-dnac2otel-build: &build
+  context: ../..
+  args:
+    # Passed through from your shell if set (corporate proxies); no values here.
+    - HTTP_PROXY
+    - HTTPS_PROXY
+    - NO_PROXY
+    - VERSION=compose
+
+services:
+  lgtm:
+    image: grafana/otel-lgtm:latest
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ../../grafana/dashboards:/otel-lgtm/dnac2otel-dashboards:ro
+      - ./grafana-dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/dnac2otel.yaml:ro
+    restart: unless-stopped
+
+  # Synthetic Catalyst Center API (profile "mock").
+  mock:
+    profiles: [mock]
+    build: *build
+    image: dnac2otel:local
+    command: ["mock", "--listen-address", ":8080", "--clients", "2000", "--epoch", "2m"]
+    restart: unless-stopped
+
+  # Exporter against the mock, with short intervals so dashboards fill quickly.
+  dnac2otel-mock:
+    profiles: [mock]
+    build: *build
+    image: dnac2otel:local
+    depends_on: [mock, lgtm]
+    ports:
+      - "127.0.0.1:${EXPORTER_PORT:-9877}:9877"
+    environment:
+      DNAC2OTEL_DNAC_URL: http://mock:8080
+      DNAC2OTEL_DNAC_USERNAME: admin
+      DNAC2OTEL_PASSWORD: mock-password # synthetic mock only
+      DNAC2OTEL_DNAC_CLUSTER: mock
+      DNAC2OTEL_OTLP_ENDPOINT: lgtm:4317
+      DNAC2OTEL_OTLP_PROTOCOL: grpc
+      DNAC2OTEL_OTLP_INSECURE: "true"
+      DNAC2OTEL_OTLP_INTERVAL: 15s
+      DNAC2OTEL_CLIENT_RATE_LIMIT: "10"
+      DNAC2OTEL_CLIENT_BURST: "10"
+      DNAC2OTEL_COLLECTOR_NETWORK_HEALTH_INTERVAL: 1m
+      DNAC2OTEL_COLLECTOR_CLIENT_HEALTH_INTERVAL: 1m
+      DNAC2OTEL_COLLECTOR_SITE_HEALTH_INTERVAL: 1m
+      DNAC2OTEL_COLLECTOR_DEVICES_INTERVAL: 1m
+      DNAC2OTEL_COLLECTOR_CLIENTS_INTERVAL: 2m
+      DNAC2OTEL_COLLECTOR_ISSUES_INTERVAL: 1m
+      DNAC2OTEL_COLLECTOR_SERVICES_INTERVAL: 1m
+      DNAC2OTEL_COLLECTOR_SYSTEM_INTERVAL: 1m
+      DNAC2OTEL_COLLECTOR_INVENTORY_INTERVAL: 2m
+      DNAC2OTEL_COLLECTOR_INTERFACES: "true"
+      DNAC2OTEL_COLLECTOR_INTERFACES_INTERVAL: 2m
+      DNAC2OTEL_COLLECTOR_FABRIC: "true"
+      DNAC2OTEL_COLLECTOR_FABRIC_INTERVAL: 2m
+      DNAC2OTEL_COLLECTOR_APPLICATIONS: "true"
+      DNAC2OTEL_COLLECTOR_APPLICATIONS_INTERVAL: 2m
+    restart: unless-stopped
+
+  # Exporter against a real Catalyst Center (profile "real"). Settings come
+  # from .env (see .env.example); the password from secrets/dnac_password.
+  dnac2otel:
+    profiles: [real]
+    build: *build
+    image: dnac2otel:local
+    depends_on: [lgtm]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DNAC2OTEL_PASSWORD_FILE: /run/secrets/dnac_password
+      DNAC2OTEL_OTLP_ENDPOINT: lgtm:4317
+      DNAC2OTEL_OTLP_PROTOCOL: grpc
+      DNAC2OTEL_OTLP_INSECURE: "true"
+    secrets:
+      - dnac_password
+    ports:
+      - "127.0.0.1:${EXPORTER_PORT:-9877}:9877"
+    restart: unless-stopped
+
+secrets:
+  dnac_password:
+    file: ./secrets/dnac_password
