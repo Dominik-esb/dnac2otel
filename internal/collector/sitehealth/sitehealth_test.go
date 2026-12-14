@@ -23,7 +23,7 @@ func TestSiteHealthDefaultTypes(t *testing.T) {
 	// Ground truth: clients under the DE area.
 	want := 0
 	for _, c := range h.Mock.Dataset().Clients {
-		if strings.HasPrefix(c.SiteHierarchy, "Global/EMEA/DE/") {
+		if c.ConnectionStatus == "connected" && strings.HasPrefix(c.SiteHierarchy, "Global/EMEA/DE/") {
 			want++
 		}
 	}
@@ -43,7 +43,13 @@ func TestSiteHealthDefaultTypes(t *testing.T) {
 			t.Fatalf("site type %s requested", ref.Type)
 		}
 	}
-	if g := s.Sum(sitehealth.MClientCount, attribute.String("site", "Global"), attribute.String("type", "all")); g != 400 {
+	connected := 0
+	for _, c := range h.Mock.Dataset().Clients {
+		if c.ConnectionStatus == "connected" {
+			connected++
+		}
+	}
+	if g := s.Sum(sitehealth.MClientCount, attribute.String("site", "Global"), attribute.String("type", "all")); int(g) != connected {
 		t.Fatalf("global summary clients %v", g)
 	}
 	if len(h.Env.Shared.Sites()) == 0 {
@@ -72,5 +78,28 @@ func TestSiteHealthDeviceRoles(t *testing.T) {
 	s := h.Run(t, sitehealth.Collector{})
 	if s.Sum(sitehealth.MDeviceCount, attribute.String("site", "Global/EMEA/DE/Site-A"), attribute.String("role", "access")) == 0 {
 		t.Fatal("no access role series with device-roles enabled")
+	}
+}
+
+func TestSiteHealthMaxDepth(t *testing.T) {
+	// The mock has nested areas (Zone-A/Room-N) below country level.
+	for _, tc := range []struct {
+		depth string
+		max   int
+	}{{"", 3}, {"2", 2}, {"0", 5}} {
+		env := map[string]string{}
+		if tc.depth != "" {
+			env["DNAC2OTEL_COLLECTOR_SITE_HEALTH_MAX_DEPTH"] = tc.depth
+		}
+		h := collectortest.New(t, mock.Options{Clients: 50}, env)
+		s := h.Run(t, sitehealth.Collector{})
+		deepest := 0
+		for _, set := range s.Points(sitehealth.MDeviceCount) {
+			v, _ := set.Value("site")
+			deepest = max(deepest, strings.Count(v.AsString(), "/")+1)
+		}
+		if deepest != tc.max {
+			t.Fatalf("max-depth %q: deepest exported site has depth %d, want %d", tc.depth, deepest, tc.max)
+		}
 	}
 }

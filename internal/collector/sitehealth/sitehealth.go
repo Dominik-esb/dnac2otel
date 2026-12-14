@@ -111,6 +111,12 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 		if !slices.Contains(types, st) {
 			continue
 		}
+		// Areas can be nested deeply (zones, rooms modelled as areas); only
+		// areas down to --collector.site_health.max-depth are exported.
+		// Buildings and floors are exported whenever their type is selected.
+		if max := env.Config.SiteHealthMaxDepth; st == "area" && max > 0 && strings.Count(r.SiteHierarchy, "/")+1 > max {
+			continue
+		}
 		emit(s, r, []attribute.KeyValue{
 			attribute.String("site", r.SiteHierarchy),
 			attribute.String("site_type", collector.Label(st)),
