@@ -149,6 +149,7 @@ func WriteDocs(ctx context.Context, w io.Writer, build Build) error {
 	}
 	fmt.Fprintln(w, "| Metric | Type | Unit | Labels | Description |")
 	fmt.Fprintln(w, "|---|---|---|---|---|")
+	seen := map[string]bool{}
 	for _, r := range Rows(ms) {
 		labels := "-"
 		if len(r.Labels) > 0 {
@@ -159,6 +160,32 @@ func WriteDocs(ctx context.Context, w io.Writer, build Build) error {
 			unit = "-"
 		}
 		fmt.Fprintf(w, "| `%s` | %s | %s | %s | %s |\n", r.Name, r.Type, strings.ReplaceAll(unit, "|", "\\|"), labels, strings.ReplaceAll(r.Description, "|", "\\|"))
+		seen[r.Name] = true
+	}
+	for _, r := range eventOnly {
+		if !seen[r.Name] {
+			fmt.Fprintf(w, "| `%s` | %s | %s | %s | %s |\n", r.Name, r.Type, r.Unit, labelList(r.Labels), r.Description)
+		}
 	}
 	return nil
+}
+
+// eventOnly lists self metrics that only appear once their event happened
+// (errors, throttling, rate limiter waits), so a clean mock run lacks them.
+var eventOnly = []DocsRow{
+	{Name: "dnac2otel_collector_errors_total", Type: "counter", Unit: "-", Labels: []string{"collector", "type"},
+		Description: "Collector errors by type (fatal run errors and optional_* endpoint failures). Appears after the first error."},
+	{Name: "dnac2otel_api_rate_limit_waits_total", Type: "counter", Unit: "-", Labels: nil,
+		Description: "Requests delayed by the local rate limiter. Appears after the first wait."},
+	{Name: "dnac2otel_api_rate_limit_wait_seconds_total", Type: "counter", Unit: "s", Labels: nil,
+		Description: "Time spent waiting for the local rate limiter. Appears after the first wait."},
+	{Name: "dnac2otel_api_throttled_total", Type: "counter", Unit: "-", Labels: []string{"endpoint"},
+		Description: "HTTP 429 answers from Catalyst Center by endpoint. Appears after the first 429."},
+}
+
+func labelList(l []string) string {
+	if len(l) == 0 {
+		return "-"
+	}
+	return "`" + strings.Join(l, "`, `") + "`"
 }
