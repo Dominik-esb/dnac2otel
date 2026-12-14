@@ -322,7 +322,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Last success (age)"
+              "options": "Avg duration"
             },
             "properties": [
               {
@@ -346,7 +346,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Avg duration"
+              "options": "Last success (age)"
             },
             "properties": [
               {

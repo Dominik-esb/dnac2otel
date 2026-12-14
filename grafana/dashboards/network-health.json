@@ -1203,25 +1203,6 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "-75"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "-80 to -75"
-              },
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "red",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "+Inf"
             },
             "properties": [
@@ -1253,36 +1234,19 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "-95"
+              "options": "-75"
             },
             "properties": [
               {
                 "id": "displayName",
-                "value": "-100 to -95"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "-90"
-            },
-            "properties": [
+                "value": "-80 to -75"
+              },
               {
-                "id": "displayName",
-                "value": "-95 to -90"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "-85"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "-90 to -85"
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
               }
             ]
           },
@@ -1302,6 +1266,42 @@
                   "fixedColor": "orange",
                   "mode": "fixed"
                 }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "-85"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "-90 to -85"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "-90"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "-95 to -90"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "-95"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "-100 to -95"
               }
             ]
           }
@@ -1420,24 +1420,24 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "40"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "30-40%"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "30"
             },
             "properties": [
               {
                 "id": "displayName",
                 "value": "20-30%"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "40"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "30-40%"
               }
             ]
           },
@@ -1601,6 +1601,25 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "+Inf"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "90-100%"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "10"
             },
             "properties": [
@@ -1625,24 +1644,24 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "40"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "30-40%"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "30"
             },
             "properties": [
               {
                 "id": "displayName",
                 "value": "20-30%"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "40"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "30-40%"
               }
             ]
           },
@@ -1724,25 +1743,6 @@
               {
                 "id": "displayName",
                 "value": "80-90%"
-              },
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "red",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "+Inf"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "90-100%"
               },
               {
                 "id": "color",

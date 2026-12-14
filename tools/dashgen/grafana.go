@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"sort"
+)
 
 // obj is a JSON object.
 type obj = map[string]any
@@ -169,7 +172,8 @@ func histogram(title, desc, metric, selector string, names, colors map[string]st
 	p := bargauge(title, desc, "short", thresholds(thr{"blue", nil}), false, ts...)
 	p["fieldConfig"].(obj)["defaults"].(obj)["color"] = obj{"mode": "fixed", "fixedColor": "blue"}
 	var ov []obj
-	for le, n := range names {
+	for _, le := range sortedKeys(names) {
+		n := names[le]
 		props := []obj{{"id": "displayName", "value": n}}
 		if c, ok := colors[le]; ok {
 			props = append(props, obj{"id": "color", "value": obj{"mode": "fixed", "fixedColor": c}})
@@ -196,7 +200,8 @@ func piechart(title, desc, unit string, ts ...target) obj {
 func table(title, desc string, rename map[string]string, units map[string]string, ts ...target) obj {
 	exclude := obj{"Time": true}
 	var ov []obj
-	for col, unit := range units {
+	for _, col := range sortedKeys(units) {
+		unit := units[col]
 		ov = append(ov, obj{"matcher": obj{"id": "byName", "options": col}, "properties": []obj{{"id": "unit", "value": unit}}})
 	}
 	return obj{
@@ -256,4 +261,13 @@ func dashboard(uid, title, desc string, tags []string, vars []obj, g *grid) obj 
 		"links":       []obj{{"title": "dnac2otel", "type": "dashboards", "tags": []string{"dnac2otel"}, "asDropdown": true, "includeVars": false, "keepTime": true}},
 		"panels":      g.panels,
 	}
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }

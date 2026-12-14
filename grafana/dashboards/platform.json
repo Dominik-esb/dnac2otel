@@ -1292,24 +1292,24 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Loss"
+              "options": "Latency"
             },
             "properties": [
               {
                 "id": "unit",
-                "value": "percent"
+                "value": "ms"
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "Usage"
+              "options": "Loss"
             },
             "properties": [
               {
                 "id": "unit",
-                "value": "bytes"
+                "value": "percent"
               }
             ]
           },
@@ -1328,12 +1328,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Latency"
+              "options": "Usage"
             },
             "properties": [
               {
                 "id": "unit",
-                "value": "ms"
+                "value": "bytes"
               }
             ]
           }
