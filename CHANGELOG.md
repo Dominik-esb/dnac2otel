@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `applications`: the top N ranking covers every page of a site, up to the
+  new `--collector.applications.max-pages` (default 10 pages of 100).
+  `dnac_application_count` is the total the API reports. A cut list sets
+  `dnac_applications_truncated{site}` to 1 and logs a warning. Before, only
+  4 pages were read, silently (#2).
 - `--client.max-retries=0` disables retries; before, the client turned 0
   into 3. Negative values are a configuration error (#1).
 - Network Health: "Unreachable devices" is now "Device reachability"

@@ -97,6 +97,7 @@ type Config struct {
 	IssuesSiteDepth       int
 	ApplicationsTopN      int
 	ApplicationsMaxSites  int
+	ApplicationsMaxPages  int
 }
 
 // EnvName returns the environment variable for a flag name.
@@ -177,6 +178,7 @@ func Parse(args []string, getenv func(string) string) (*Config, error) {
 	fs.IntVar(&c.IssuesSiteDepth, "collector.issues.site-depth", 3, "site hierarchy depth used to aggregate issues")
 	fs.IntVar(&c.ApplicationsTopN, "collector.applications.top", 10, "applications exported per site (by usage)")
 	fs.IntVar(&c.ApplicationsMaxSites, "collector.applications.max-sites", 50, "maximum number of building sites queried per run")
+	fs.IntVar(&c.ApplicationsMaxPages, "collector.applications.max-pages", 10, "maximum pages of 100 applications fetched per site; the top N ranking covers only the fetched pages when a site has more (dnac_applications_truncated)")
 
 	if err := fs.Parse(args); err != nil {
 		return nil, err
@@ -254,6 +256,9 @@ func (c *Config) validate() error {
 		if cc.Timeout <= 0 {
 			cc.Timeout = cc.Interval * 9 / 10
 		}
+	}
+	if c.ApplicationsMaxPages < 1 {
+		errs = append(errs, errors.New("--collector.applications.max-pages must be at least 1"))
 	}
 	if c.MaxRetries < 0 {
 		errs = append(errs, fmt.Errorf("--client.max-retries must not be negative, got %d", c.MaxRetries))

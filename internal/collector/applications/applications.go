@@ -1,5 +1,6 @@
 // Package applications exports application health per building site (top N
-// applications by usage). The endpoint needs siteId; sites come from the
+// applications by usage, ranked over every page of the site up to
+// --collector.applications.max-pages). The endpoint needs siteId; sites come from the
 // site_health collector, or are fetched here if it has not run yet.
 package applications
 
@@ -32,6 +33,7 @@ const (
 	MLatency    = "dnac_application_latency_milliseconds"
 	MJitter     = "dnac_application_jitter_milliseconds"
 	MApps       = "dnac_application_count"
+	MTruncated  = "dnac_applications_truncated"
 )
 
 // Collect implements collector.Collector.
@@ -62,7 +64,7 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 		}
 		n++
 		res, err := client.GetAllPages[api.NetworkApplication](ctx, env.Client, api.PathNetworkApplications,
-			map[string][]string{"siteId": {st.ID}}, client.PageOptions{PageSize: api.MaxPageApplications, MaxPages: 4, Concurrency: 1})
+			map[string][]string{"siteId": {st.ID}}, client.PageOptions{PageSize: api.MaxPageApplications, MaxPages: env.Config.ApplicationsMaxPages, Concurrency: 1})
 		if err != nil {
 			env.Soft(api.PathNetworkApplications, err)
 			lastErr = err
@@ -70,13 +72,25 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 		}
 		ok++
 		apps := res.Items
+		// The count is the total the API reports, not what was fetched.
+		total := res.Total
+		if total < len(apps) {
+			total = len(apps)
+		}
+		truncated := 0.0
+		if res.Truncated {
+			truncated = 1
+			env.Log.Warn("application list truncated by --collector.applications.max-pages; the top N ranking covers only the fetched applications",
+				"site", st.Hierarchy, "total", total, "fetched", len(apps))
+		}
 		sort.Slice(apps, func(a, b int) bool {
 			ua, _ := collector.V(apps[a].Usage)
 			ub, _ := collector.V(apps[b].Usage)
 			return ua > ub
 		})
 		siteA := attribute.String("site", st.Hierarchy)
-		s.Set(MApps, "Applications with data per site.", "{application}", float64(len(apps)), siteA)
+		s.Set(MApps, "Applications with data per site (total reported by the API).", "{application}", float64(total), siteA)
+		s.Set(MTruncated, "1 if the application list of the site was cut by --collector.applications.max-pages; the top N ranking then covers only the fetched pages.", "", truncated, siteA)
 		for idx, a := range apps {
 			if idx >= env.Config.ApplicationsTopN {
 				break

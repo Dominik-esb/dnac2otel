@@ -7,6 +7,7 @@ import (
 	"github.com/Dominik-esb/dnac2otel/internal/collector/collectortest"
 	"github.com/Dominik-esb/dnac2otel/internal/collector/sitehealth"
 	"github.com/Dominik-esb/dnac2otel/internal/mock"
+	"github.com/Dominik-esb/dnac2otel/internal/snapshot"
 )
 
 func TestApplicationsFetchesSites(t *testing.T) {
@@ -47,4 +48,62 @@ func TestApplicationsFetchesBuildingsWhenSiteHealthHasOnlyAreas(t *testing.T) {
 	if got := len(s.Points(applications.MApps)); got != 5 {
 		t.Fatalf("sites queried %d, want 5", got)
 	}
+}
+
+// Regression test for issue #2: 401 applications with increasing usage, so
+// the busiest one is the only row on page five.
+func TestApplicationsRankOverAllPages(t *testing.T) {
+	h := collectortest.New(t, mock.Options{Clients: 10, ApplicationsPerSite: 401}, map[string]string{
+		"DNAC2OTEL_COLLECTOR_APPLICATIONS_TOP": "1", "DNAC2OTEL_COLLECTOR_APPLICATIONS_MAX_SITES": "1",
+	})
+	s := h.Run(t, applications.Collector{})
+	if got := topApp(t, s); got != "app-0401" {
+		t.Fatalf("top application %q, want app-0401 from page five", got)
+	}
+	if v := single(t, s, applications.MApps); v != 401 {
+		t.Fatalf("application count %v, want 401", v)
+	}
+	if v := single(t, s, applications.MTruncated); v != 0 {
+		t.Fatal("truncation reported although every page was fetched")
+	}
+	if got := h.Mock.Requests("/dna/data/api/v1/networkApplications"); got != 5 {
+		t.Fatalf("%d application pages requested, want 5", got)
+	}
+}
+
+func TestApplicationsTruncationIsReported(t *testing.T) {
+	h := collectortest.New(t, mock.Options{Clients: 10, ApplicationsPerSite: 401}, map[string]string{
+		"DNAC2OTEL_COLLECTOR_APPLICATIONS_TOP": "1", "DNAC2OTEL_COLLECTOR_APPLICATIONS_MAX_SITES": "1",
+		"DNAC2OTEL_COLLECTOR_APPLICATIONS_MAX_PAGES": "4",
+	})
+	s := h.Run(t, applications.Collector{})
+	if v := single(t, s, applications.MTruncated); v != 1 {
+		t.Fatal("truncation not reported")
+	}
+	// The count still comes from page.count; the ranking is partial.
+	if v := single(t, s, applications.MApps); v != 401 {
+		t.Fatalf("application count %v, want the reported 401", v)
+	}
+	if got := topApp(t, s); got != "app-0400" {
+		t.Fatalf("partial top application %q, want app-0400", got)
+	}
+}
+
+func single(t *testing.T, s *snapshot.Snapshot, metric string) float64 {
+	t.Helper()
+	pts := s.Points(metric)
+	if len(pts) != 1 {
+		t.Fatalf("%s: %d series, want 1", metric, len(pts))
+	}
+	return s.Sum(metric)
+}
+
+func topApp(t *testing.T, s *snapshot.Snapshot) string {
+	t.Helper()
+	pts := s.Points(applications.MUsage)
+	if len(pts) != 1 {
+		t.Fatalf("%d usage series, want 1", len(pts))
+	}
+	v, _ := pts[0].Value("application")
+	return v.AsString()
 }

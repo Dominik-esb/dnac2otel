@@ -37,6 +37,10 @@ type Options struct {
 	ThrottleEvery int
 	// RetryAfter is the Retry-After header value sent with 429 ("" = none).
 	RetryAfter string
+	// ApplicationsPerSite, if set, replaces the applications of every
+	// building with this many, named app-0001 and up, whose usage equals
+	// their number (the busiest is last).
+	ApplicationsPerSite int
 	// PageDelay is added to every list request (simulates slow pages).
 	PageDelay time.Duration
 	// Now overrides the clock (tests).
@@ -94,6 +98,17 @@ func (s *Server) dataset() *Dataset {
 	ep := uint64(now.UnixNano() / int64(s.opts.Epoch))
 	if s.data == nil || ep != s.epoch {
 		s.data = Generate(s.opts.Seed, s.opts.Clients, s.opts.Buildings, ep, now)
+		if n := s.opts.ApplicationsPerSite; n > 0 {
+			for site := range s.data.Applications {
+				apps := make([]api.NetworkApplication, n)
+				for i := range apps {
+					usage, score := float64(i+1), 8.0
+					apps[i] = api.NetworkApplication{ID: fmt.Sprintf("%s-app-%04d", site, i+1), ApplicationName: fmt.Sprintf("app-%04d", i+1),
+						BusinessRelevance: "default", SiteID: site, Usage: &usage, HealthScore: &score}
+				}
+				s.data.Applications[site] = apps
+			}
+		}
 		s.epoch = ep
 	}
 	return s.data

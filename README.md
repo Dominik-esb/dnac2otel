@@ -162,6 +162,7 @@ Options for each collector:
 | `--collector.interfaces.site-depth` / `.max-pages` | `3` / `200` | |
 | `--collector.issues.site-depth` / `.max-pages` | `3` / `40` | |
 | `--collector.applications.top` / `.max-sites` | `10` / `50` | |
+| `--collector.applications.max-pages` | `10` | Pages of 100 applications fetched per site. The top N ranking covers every page up to this limit; a site with more applications sets `dnac_applications_truncated` to 1 and logs a warning, and its ranking is then partial |
 
 ### Client population
 
@@ -198,8 +199,9 @@ in mind:
   minutes or more and lower `--collector.clients.max-pages` if needed.
 - `interfaces` is off by default because large campuses have tens of
   thousands of interfaces.
-- `applications` makes one request per building, capped by
-  `--collector.applications.max-sites`.
+- `applications` makes one request per page of 100 applications per
+  building, capped by `--collector.applications.max-sites` and
+  `--collector.applications.max-pages`.
 - The Exporter Health dashboard shows requests by endpoint, 429s, time spent
   waiting on the limiter, and how long each collector takes.
 
@@ -273,13 +275,14 @@ Generated with `make docs` from a run against the mock:
 | `dnac_ap_radio_noise_dbm` | histogram | {dBm} | `band`, `site` | AP radio noise floor distribution per site and band. |
 | `dnac_ap_radio_utilization_percent` | histogram | % | `band`, `site` | AP radio channel utilisation distribution per site and band. |
 | `dnac_ap_radios` | gauge | {radio} | `band`, `site` | AP radios by site and band. |
-| `dnac_application_count` | gauge | {application} | `site` | Applications with data per site. |
+| `dnac_application_count` | gauge | {application} | `site` | Applications with data per site (total reported by the API). |
 | `dnac_application_health_score` | gauge | {score} | `application`, `relevance`, `site` | Application health score (1-10) per site. |
 | `dnac_application_jitter_milliseconds` | gauge | ms | `application`, `relevance`, `site` | Application jitter per site. |
 | `dnac_application_latency_milliseconds` | gauge | ms | `application`, `relevance`, `site` | Application network latency per site. |
 | `dnac_application_packet_loss_percent` | gauge | % | `application`, `relevance`, `site` | Application packet loss per site. |
 | `dnac_application_throughput_bps` | gauge | {bps} | `application`, `relevance`, `site` | Application throughput per site (bits per second). |
 | `dnac_application_usage_bytes` | gauge | By | `application`, `relevance`, `site` | Application usage per site. |
+| `dnac_applications_truncated` | gauge | - | `site` | 1 if the application list of the site was cut by --collector.applications.max-pages; the top N ranking then covers only the fetched pages. |
 | `dnac_client_health_category_clients` | gauge | {client} | `category`, `type` | Clients by type and health score category (poor, fair, good, idle, nodata, new). |
 | `dnac_client_health_clients` | gauge | {client} | `type` | Clients known to client health, by type. |
 | `dnac_client_health_maintenance_affected_clients` | gauge | {client} | `type` | Clients affected by devices in maintenance mode. |
