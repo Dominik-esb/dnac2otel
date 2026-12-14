@@ -1,0 +1,22 @@
+# Secrets and local configuration
+.env
+*.env
+!.env.example
+secrets/
+*.pem
+*.key
+password*.txt
+
+# Build output
+/dist/
+/bin/
+/dnac2otel
+coverage.out
+
+# Recorded API responses may contain real data: never commit them
+/recordings/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
