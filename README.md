@@ -27,9 +27,15 @@ It is modelled on [opnsense2otel](https://github.com/rknightion/opnsense2otel).
   snapshot expires after 3 intervals (at least 15 minutes) if later runs fail.
 - **Bounded cardinality.** There are no per-client or per-interface series.
   Clients, devices, interfaces and issues are added up per site at a set
-  depth of the site hierarchy. Distributions such as RSSI, SNR, onboarding
-  time and health score are exported as histograms that use the Catalyst
-  Center buckets. Per-device series are opt-in.
+  depth of the site hierarchy (default 3, `Global/Region/Country`).
+  Distributions such as RSSI, SNR, onboarding time and health score are
+  exported as histograms with few buckets, matching the Catalyst Center UI.
+  Per-device series, per-role site health and building-level site health
+  are opt-in. A large deployment stays below 15,000 series by default (see
+  [Sizing](#sizing)).
+- **Safe OTLP push.** Exports are gzip-compressed and split into requests of
+  at most 2,000 data points, so they stay under the 4 MiB gRPC limit of
+  OTLP receivers. A rejected request is logged with its size and counted.
 - **Self-observability.** Self metrics cover collector runs, errors, API
   requests by endpoint and status, rate-limiter waits, 429s and token
   refreshes. There is also a status page at `/`.
@@ -75,8 +81,9 @@ Other subcommands:
 
 | Command | Purpose |
 |---|---|
-| `dnac2otel mock` | Synthetic Catalyst Center API on `:8080` (user `admin`, password from `DNAC2OTEL_MOCK_PASSWORD`, default `mock-password`). |
+| `dnac2otel mock` | Synthetic Catalyst Center API on `:8080` (user `admin`, password from `DNAC2OTEL_MOCK_PASSWORD`, default `mock-password`). `--buildings 400 --clients 40000` simulates a large deployment. |
 | `dnac2otel docs` | Runs every collector against an in-process mock and prints the metric table below. |
+| `dnac2otel sizing` | Runs the enabled collectors against an in-process mock of a given size (`--buildings`, `--clients`) and prints Prometheus series per metric. `DNAC2OTEL_COLLECTOR_*` variables apply, so you can size a configuration before you deploy it. |
 | `dnac2otel version` | Prints version and revision. |
 
 ## Configuration
@@ -107,6 +114,8 @@ the status page or in metrics. The same goes for the API token.
 | `--otlp.protocol` | `grpc` | `grpc` or `http` |
 | `--otlp.interval` | `1m` | OTLP export interval |
 | `--otlp.insecure` | `false` | Plaintext OTLP |
+| `--otlp.compression` | `gzip` | `gzip` or `none` |
+| `--otlp.max-batch-series` | `2000` | Maximum data points per OTLP request; larger exports are split (0 = no limit) |
 | `--web.listen-address` | `:9877` | Address for `/metrics`, `/healthz`, `/readyz` and `/` |
 | `--web.telemetry-path` | `/metrics` | Prometheus path |
 | `--log.level` / `--log.format` | `info` / `text` | Logging |
@@ -119,14 +128,14 @@ the interval) and `--collector.<name>.concurrency` (default 2).
 
 | Collector | Default | Interval | Endpoints (GET) |
 |---|---|---|---|
-| `site_health` | on | 5m | `/dna/data/api/v1/siteHealthSummaries`, `.../summaryAnalytics`, `/dna/intent/api/v1/site` |
+| `site_health` | on | 10m | `/dna/data/api/v1/siteHealthSummaries` (paged, 20, `siteType` filter), `.../summaryAnalytics` |
 | `devices` | on | 5m | `/dna/data/api/v1/networkDevices` (paged, 500) |
 | `network_health` | on | 5m | `/dna/intent/api/v1/network-health` |
 | `client_health` | on | 5m | `/dna/intent/api/v1/client-health` |
 | `clients` | on | 15m | `/dna/data/api/v1/clients` (paged, 500), `.../clients/count` |
 | `interfaces` | **off** | 15m | `/dna/data/api/v1/interfaces` (paged, 1000) |
 | `issues` | on | 5m | `/dna/data/api/v1/assuranceIssues` (paged, 25), `.../count` |
-| `services` | on | 10m | AAA, DHCP and DNS services and server summaries |
+| `services` | on | 10m | `/dna/data/api/v1/aaaServices`, `dhcpServices`, `dnsServices` (paged, 100) |
 | `system` | on | 5m | `/dna/intent/api/v1/diagnostics/system/health` and `/performance` |
 | `inventory` | on | 15m | device and site counts, compliance, EoX, licences |
 | `fabric` | **off** | 10m | fabric site, virtual network and transit health summaries |
@@ -137,8 +146,9 @@ Options for each collector:
 | Flag | Default | Description |
 |---|---|---|
 | `--collector.devices.per-device` | `false` | Also export per-device series (health, CPU, memory, uptime, clients, temperature) |
-| `--collector.devices.site-depth` | `4` | Site depth for device and AP radio totals (4 = building) |
-| `--collector.site_health.site-types` | `building,area` | Site types exported |
+| `--collector.devices.site-depth` | `3` | Site depth for device and AP radio totals (3 = `Global/Region/Country`, 4 = building) |
+| `--collector.site_health.site-types` | `area` | Site types requested and exported (`area`, `building`, `floor`) |
+| `--collector.site_health.device-roles` | `false` | Export site device counts and health for each of 9 device roles, not only `all` |
 | `--collector.clients.site-depth` | `3` | Site depth for client totals (3 = `Global/Region/Country`) |
 | `--collector.clients.ssid` | `true` | Add the `ssid` label |
 | `--collector.clients.max-ssids` | `20` | Keep the N largest SSIDs and group the rest as `other` |
@@ -153,6 +163,8 @@ Options for each collector:
 Catalyst Center limits API calls for each user and for each endpoint. With
 the defaults, a site with about 100 devices and 2,000 clients uses about
 25 requests every 5 minutes. A clients run adds 1 request per 500 clients.
+`site_health` requests only the configured site types (20 sites per page),
+so building or floor site types add a page per 20 sites.
 The rate limiter spreads these out at 1 request per second. Points to keep
 in mind:
 
@@ -167,18 +179,44 @@ in mind:
 
 ## Cardinality
 
-| Metric family | Series bound |
+| Metric family | Labels |
 |---|---|
-| `dnac_clients*` | sites (at the chosen depth) x type x band x SSIDs (capped) x status |
-| `dnac_devices*` | sites (at the chosen depth) x family x role x reachability x health bucket |
-| `dnac_site_*` | sites of the chosen types |
-| `dnac_issues` | priority x category x severity x status x sites |
+| `dnac_clients`, `dnac_clients_onboarding_failures` | site (depth 3), type, band (counts only), SSID (top 20), status or stage |
+| `dnac_clients_*` histograms | site, type, band (`none` for wired); roaming per site; step durations per type |
+| `dnac_devices`, `dnac_ap_radio_*` | site (depth 3), family, role, reachability, health bucket; radios per site and band |
+| `dnac_site_*` | 13 series per area site (`role="all"` only by default) |
+| `dnac_issues` | priority x category x severity x status x site (depth 3) |
 | `dnac_device_*` | one per device, only with `--collector.devices.per-device` |
 
-The mock has 2,000 clients, about 100 devices and 5 buildings. With all
-collectors on, it produces about 2,100 data points, which is about 6,700
-Prometheus series once histogram buckets are counted. Histograms are snapshots of a population, not request counters.
-Read them with `sum by (le) (..._bucket)` rather than `rate()`.
+Histograms are snapshots of a population, not request counters. Read them
+with `sum by (le) (..._bucket)` rather than `rate()`.
+
+### Sizing
+
+Series grow with the number of sites at the aggregation depth (depth 3,
+usually countries), not with clients or devices. Measured against the mock
+with the default configuration:
+
+| Deployment | Depth-3 sites | Prometheus series |
+|---|---|---|
+| 5 buildings, 100 devices, 2,000 clients (the Compose mock) | 4 | about 2,000 |
+| 100 buildings, 2,000 devices, 12,000 clients | 14 | about 4,900 |
+| 200 buildings, 4,000 devices, 23,000 clients | 24 | about 7,800 |
+| 400 buildings, 8,000 devices, 40,000 clients | 44 | about 13,700 |
+
+As a rule of thumb, expect about 290 series per depth-3 site plus about 850,
+and 13 more for each extra area site (for example cities). Measured cost of
+each opt-in on the largest mock above:
+
+- `--collector.site_health.site-types=area,building`: 13 series per building (+5,200).
+- `--collector.site_health.device-roles`: about 14 more per exported site (+700).
+- `--collector.devices.site-depth=4`: device and radio series per building
+  instead of per country, about 67 per building (+26,800).
+- `--collector.devices.per-device`: about 8 per device (+61,000).
+
+Run `dnac2otel sizing --buildings N --clients N` with your planned
+`DNAC2OTEL_COLLECTOR_*` settings to check a configuration. The status page
+and `dnac2otel_collector_series` show the live numbers per collector.
 
 ## Metrics
 
@@ -195,7 +233,7 @@ Generated with `make docs` from a run against the mock:
 | `dnac2otel_collector_interval_seconds` | gauge | s | `collector` | Configured poll interval of the collector. |
 | `dnac2otel_collector_last_success_timestamp_seconds` | gauge | s | `collector` | Unix time of the last successful collector run. |
 | `dnac2otel_collector_runs_total` | counter | {run} | `collector`, `result` | Collector runs by result (success, error). |
-| `dnac2otel_collector_series` | gauge | {series} | `collector` | Time series exported by the collector's current snapshot. |
+| `dnac2otel_collector_series` | gauge | {series} | `collector` | Prometheus series exported by the collector's current snapshot (histogram buckets, _sum and _count counted). |
 | `dnac2otel_collector_success` | gauge | - | `collector` | 1 if the last collector run succeeded. |
 | `dnac2otel_token_refreshes_total` | counter | {request} | `result` | API token requests by result. |
 | `dnac_ap_radio_clients` | gauge | {client} | `band`, `site` | Clients associated to AP radios per site and band. |
@@ -216,23 +254,23 @@ Generated with `make docs` from a run against the mock:
 | `dnac_client_health_score_percent` | gauge | % | `type` | Client health score: percentage of clients in good health. |
 | `dnac_client_health_unique_clients` | gauge | {client} | `type` | Unique clients known to client health, by type. |
 | `dnac_clients` | gauge | {client} | `band`, `site`, `ssid`, `status`, `type` | Clients by site, type, band, SSID and connection status (from the client list). |
-| `dnac_clients_data_rate_mbps` | histogram | {Mbps} | `band`, `site`, `ssid`, `type` | Distribution of client data rate / link speed. |
+| `dnac_clients_data_rate_mbps` | histogram | {Mbps} | `band`, `site`, `type` | Distribution of client data rate / link speed. |
 | `dnac_clients_failure_reasons` | gauge | {client} | `reason`, `type` | Clients by latest failure reason (top N, rest grouped as other). |
-| `dnac_clients_health_score` | histogram | {score} | `band`, `kind`, `site`, `ssid`, `type` | Distribution of client health scores (kind = overall, onboarding, connected; buckets: no data <=0, poor 1-3, fair 4-7, good 8-10). |
-| `dnac_clients_link_error_percent` | histogram | % | `band`, `site`, `ssid`, `type` | Distribution of the client link error percentage (max of rx and tx). |
+| `dnac_clients_health_score` | histogram | {score} | `band`, `site`, `type` | Distribution of client overall health scores (buckets: no data <=0, poor 1-3, fair 4-7, good 8-10). |
+| `dnac_clients_link_error_percent` | histogram | % | `site`, `type` | Distribution of the client link error percentage (max of rx and tx), per site and type. |
 | `dnac_clients_list_truncated` | gauge | - | - | 1 if the client list was cut by --collector.clients.max-pages. |
 | `dnac_clients_listed` | gauge | {client} | - | Clients fetched from the client list in the last run. |
-| `dnac_clients_onboarding_duration_seconds` | histogram | s | `band`, `site`, `ssid`, `type` | Distribution of client onboarding time (association to IP address) for clients that onboarded. |
-| `dnac_clients_onboarding_failures` | gauge | {client} | `band`, `site`, `ssid`, `stage`, `type` | Clients whose onboarding failed, by failure stage. |
-| `dnac_clients_onboarding_step_duration_seconds` | histogram | s | `band`, `site`, `ssid`, `step`, `type` | Distribution of onboarding step durations (association, authentication, DHCP). |
+| `dnac_clients_onboarding_duration_seconds` | histogram | s | `band`, `site`, `type` | Distribution of client onboarding time (association to IP address) for clients that onboarded. |
+| `dnac_clients_onboarding_failures` | gauge | {client} | `site`, `ssid`, `stage`, `type` | Clients whose onboarding failed, by site, type, SSID and failure stage. |
+| `dnac_clients_onboarding_step_duration_seconds` | histogram | s | `step`, `type` | Distribution of onboarding step durations (association, authentication, DHCP) by client type. |
 | `dnac_clients_reported` | gauge | {client} | `type` | Client count reported by the clients/count endpoint, by type. |
-| `dnac_clients_roaming_attempts` | gauge | {roam} | `band`, `site`, `ssid`, `type` | Sum of roaming attempts reported for current wireless clients. |
-| `dnac_clients_roaming_duration_seconds` | histogram | s | `band`, `site`, `ssid`, `type` | Distribution of the maximum roaming duration per wireless client. |
-| `dnac_clients_roaming_failures` | gauge | {roam} | `band`, `site`, `ssid`, `type` | Sum of failed roams reported for current wireless clients. |
-| `dnac_clients_roaming_successes` | gauge | {roam} | `band`, `site`, `ssid`, `type` | Sum of successful roams reported for current wireless clients. |
-| `dnac_clients_rssi_dbm` | histogram | {dBm} | `band`, `site`, `ssid`, `type` | Distribution of wireless client RSSI (Catalyst Center UI buckets). |
-| `dnac_clients_snr_db` | histogram | {dB} | `band`, `site`, `ssid`, `type` | Distribution of wireless client SNR (Catalyst Center UI buckets). |
-| `dnac_clients_usage_bytes` | gauge | By | `band`, `site`, `ssid`, `type` | Client traffic (usage bytes) summed over current clients. |
+| `dnac_clients_roaming_attempts` | gauge | {roam} | `site` | Sum of roaming attempts reported for current wireless clients, per site. |
+| `dnac_clients_roaming_duration_seconds` | histogram | s | `site` | Distribution of the maximum roaming duration per wireless client, per site. |
+| `dnac_clients_roaming_failures` | gauge | {roam} | `site` | Sum of failed roams reported for current wireless clients, per site. |
+| `dnac_clients_roaming_successes` | gauge | {roam} | `site` | Sum of successful roams reported for current wireless clients, per site. |
+| `dnac_clients_rssi_dbm` | histogram | {dBm} | `band`, `site`, `type` | Distribution of wireless client RSSI (Catalyst Center UI buckets). |
+| `dnac_clients_snr_db` | histogram | {dB} | `band`, `site`, `type` | Distribution of wireless client SNR (Catalyst Center UI buckets). |
+| `dnac_clients_usage_bytes` | gauge | By | `band`, `site`, `type` | Client traffic (usage bytes) summed over current clients. |
 | `dnac_compliance_checks` | gauge | {check} | `status`, `type` | Compliance checks by type and status (compliance/detail). |
 | `dnac_compliance_devices` | gauge | {device} | `status` | Devices by overall compliance status (compliance/count). |
 | `dnac_device_clients` | gauge | {client} | `device`, `family`, `role`, `site`, `type` | Clients connected to the device. |
@@ -244,8 +282,8 @@ Generated with `make docs` from a run against the mock:
 | `dnac_device_uptime_seconds` | gauge | s | `device`, `family`, `role`, `site` | Device uptime. |
 | `dnac_devices` | gauge | {device} | `family`, `health`, `reachability`, `role`, `site` | Network devices by site, family, role, reachability and health bucket (poor 1-3, fair 4-7, good 8-10). |
 | `dnac_devices_cpu_utilization_percent` | histogram | % | `family` | Distribution of device CPU utilisation by family. |
-| `dnac_devices_health_score` | histogram | {score} | `family`, `site` | Distribution of device health scores by site and family. |
-| `dnac_devices_maintenance` | gauge | {device} | `family`, `site` | Network devices in maintenance mode. |
+| `dnac_devices_health_score` | histogram | {score} | `family` | Distribution of device health scores by family. |
+| `dnac_devices_maintenance` | gauge | {device} | `family`, `site` | Network devices in maintenance mode (only sites and families with at least one). |
 | `dnac_devices_memory_utilization_percent` | histogram | % | `family` | Distribution of device memory utilisation by family. |
 | `dnac_eox_devices` | gauge | {device} | `type` | Devices with an End-of-Life / End-of-Sale alert, by alert type. |
 | `dnac_fabric_devices` | gauge | {device} | `kind`, `name`, `state` | Fabric devices per entity and health state. |
@@ -279,10 +317,8 @@ Generated with `make docs` from a run against the mock:
 | `dnac_service_transactions` | gauge | {transaction} | `server`, `service` | Transactions per service and server in the last Assurance interval. |
 | `dnac_site_client_data_usage_bytes` | gauge | By | `site`, `site_id`, `site_type` | Client data usage per site in the summary window. |
 | `dnac_site_clients` | gauge | {client} | `site`, `site_id`, `site_type`, `type` | Clients per site and type (site health summary). |
-| `dnac_site_clients_good_health` | gauge | {client} | `site`, `site_id`, `site_type`, `type` | Clients in good health per site and type. |
 | `dnac_site_clients_good_health_percent` | gauge | % | `site`, `site_id`, `site_type`, `type` | Percentage of clients in good health per site and type. |
 | `dnac_site_devices` | gauge | {device} | `role`, `site`, `site_id`, `site_type` | Network devices per site and role (site health summary). |
-| `dnac_site_devices_good_health` | gauge | {device} | `role`, `site`, `site_id`, `site_type` | Network devices in good health per site and role. |
 | `dnac_site_devices_good_health_percent` | gauge | % | `role`, `site`, `site_id`, `site_type` | Percentage of network devices in good health per site and role. |
 | `dnac_site_health_sites` | gauge | {site} | `site_type` | Sites with health data, by site type. |
 | `dnac_site_issues` | gauge | {issue} | `priority`, `site`, `site_id`, `site_type` | Open issues per site and priority (site health summary). |
@@ -293,6 +329,9 @@ Generated with `make docs` from a run against the mock:
 | `dnac2otel_api_rate_limit_waits_total` | counter | - | - | Requests delayed by the local rate limiter. Appears after the first wait. |
 | `dnac2otel_api_rate_limit_wait_seconds_total` | counter | s | - | Time spent waiting for the local rate limiter. Appears after the first wait. |
 | `dnac2otel_api_throttled_total` | counter | - | `endpoint` | HTTP 429 answers from Catalyst Center by endpoint. Appears after the first 429. |
+| `dnac2otel_otlp_exports_total` | counter | - | `result` | OTLP exports by result (error if any request of the export failed). Only with --otlp.endpoint. |
+| `dnac2otel_otlp_requests_total` | counter | - | `result` | OTLP export requests by result (exports are split by --otlp.max-batch-series). Only with --otlp.endpoint. |
+| `dnac2otel_otlp_export_points` | gauge | - | - | Data points in the last OTLP export. Only with --otlp.endpoint. |
 <!-- metrics:end -->
 
 ## Dashboards

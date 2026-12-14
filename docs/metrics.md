@@ -8,7 +8,7 @@
 | `dnac2otel_collector_interval_seconds` | gauge | s | `collector` | Configured poll interval of the collector. |
 | `dnac2otel_collector_last_success_timestamp_seconds` | gauge | s | `collector` | Unix time of the last successful collector run. |
 | `dnac2otel_collector_runs_total` | counter | {run} | `collector`, `result` | Collector runs by result (success, error). |
-| `dnac2otel_collector_series` | gauge | {series} | `collector` | Time series exported by the collector's current snapshot. |
+| `dnac2otel_collector_series` | gauge | {series} | `collector` | Prometheus series exported by the collector's current snapshot (histogram buckets, _sum and _count counted). |
 | `dnac2otel_collector_success` | gauge | - | `collector` | 1 if the last collector run succeeded. |
 | `dnac2otel_token_refreshes_total` | counter | {request} | `result` | API token requests by result. |
 | `dnac_ap_radio_clients` | gauge | {client} | `band`, `site` | Clients associated to AP radios per site and band. |
@@ -29,23 +29,23 @@
 | `dnac_client_health_score_percent` | gauge | % | `type` | Client health score: percentage of clients in good health. |
 | `dnac_client_health_unique_clients` | gauge | {client} | `type` | Unique clients known to client health, by type. |
 | `dnac_clients` | gauge | {client} | `band`, `site`, `ssid`, `status`, `type` | Clients by site, type, band, SSID and connection status (from the client list). |
-| `dnac_clients_data_rate_mbps` | histogram | {Mbps} | `band`, `site`, `ssid`, `type` | Distribution of client data rate / link speed. |
+| `dnac_clients_data_rate_mbps` | histogram | {Mbps} | `band`, `site`, `type` | Distribution of client data rate / link speed. |
 | `dnac_clients_failure_reasons` | gauge | {client} | `reason`, `type` | Clients by latest failure reason (top N, rest grouped as other). |
-| `dnac_clients_health_score` | histogram | {score} | `band`, `kind`, `site`, `ssid`, `type` | Distribution of client health scores (kind = overall, onboarding, connected; buckets: no data <=0, poor 1-3, fair 4-7, good 8-10). |
-| `dnac_clients_link_error_percent` | histogram | % | `band`, `site`, `ssid`, `type` | Distribution of the client link error percentage (max of rx and tx). |
+| `dnac_clients_health_score` | histogram | {score} | `band`, `site`, `type` | Distribution of client overall health scores (buckets: no data <=0, poor 1-3, fair 4-7, good 8-10). |
+| `dnac_clients_link_error_percent` | histogram | % | `site`, `type` | Distribution of the client link error percentage (max of rx and tx), per site and type. |
 | `dnac_clients_list_truncated` | gauge | - | - | 1 if the client list was cut by --collector.clients.max-pages. |
 | `dnac_clients_listed` | gauge | {client} | - | Clients fetched from the client list in the last run. |
-| `dnac_clients_onboarding_duration_seconds` | histogram | s | `band`, `site`, `ssid`, `type` | Distribution of client onboarding time (association to IP address) for clients that onboarded. |
-| `dnac_clients_onboarding_failures` | gauge | {client} | `band`, `site`, `ssid`, `stage`, `type` | Clients whose onboarding failed, by failure stage. |
-| `dnac_clients_onboarding_step_duration_seconds` | histogram | s | `band`, `site`, `ssid`, `step`, `type` | Distribution of onboarding step durations (association, authentication, DHCP). |
+| `dnac_clients_onboarding_duration_seconds` | histogram | s | `band`, `site`, `type` | Distribution of client onboarding time (association to IP address) for clients that onboarded. |
+| `dnac_clients_onboarding_failures` | gauge | {client} | `site`, `ssid`, `stage`, `type` | Clients whose onboarding failed, by site, type, SSID and failure stage. |
+| `dnac_clients_onboarding_step_duration_seconds` | histogram | s | `step`, `type` | Distribution of onboarding step durations (association, authentication, DHCP) by client type. |
 | `dnac_clients_reported` | gauge | {client} | `type` | Client count reported by the clients/count endpoint, by type. |
-| `dnac_clients_roaming_attempts` | gauge | {roam} | `band`, `site`, `ssid`, `type` | Sum of roaming attempts reported for current wireless clients. |
-| `dnac_clients_roaming_duration_seconds` | histogram | s | `band`, `site`, `ssid`, `type` | Distribution of the maximum roaming duration per wireless client. |
-| `dnac_clients_roaming_failures` | gauge | {roam} | `band`, `site`, `ssid`, `type` | Sum of failed roams reported for current wireless clients. |
-| `dnac_clients_roaming_successes` | gauge | {roam} | `band`, `site`, `ssid`, `type` | Sum of successful roams reported for current wireless clients. |
-| `dnac_clients_rssi_dbm` | histogram | {dBm} | `band`, `site`, `ssid`, `type` | Distribution of wireless client RSSI (Catalyst Center UI buckets). |
-| `dnac_clients_snr_db` | histogram | {dB} | `band`, `site`, `ssid`, `type` | Distribution of wireless client SNR (Catalyst Center UI buckets). |
-| `dnac_clients_usage_bytes` | gauge | By | `band`, `site`, `ssid`, `type` | Client traffic (usage bytes) summed over current clients. |
+| `dnac_clients_roaming_attempts` | gauge | {roam} | `site` | Sum of roaming attempts reported for current wireless clients, per site. |
+| `dnac_clients_roaming_duration_seconds` | histogram | s | `site` | Distribution of the maximum roaming duration per wireless client, per site. |
+| `dnac_clients_roaming_failures` | gauge | {roam} | `site` | Sum of failed roams reported for current wireless clients, per site. |
+| `dnac_clients_roaming_successes` | gauge | {roam} | `site` | Sum of successful roams reported for current wireless clients, per site. |
+| `dnac_clients_rssi_dbm` | histogram | {dBm} | `band`, `site`, `type` | Distribution of wireless client RSSI (Catalyst Center UI buckets). |
+| `dnac_clients_snr_db` | histogram | {dB} | `band`, `site`, `type` | Distribution of wireless client SNR (Catalyst Center UI buckets). |
+| `dnac_clients_usage_bytes` | gauge | By | `band`, `site`, `type` | Client traffic (usage bytes) summed over current clients. |
 | `dnac_compliance_checks` | gauge | {check} | `status`, `type` | Compliance checks by type and status (compliance/detail). |
 | `dnac_compliance_devices` | gauge | {device} | `status` | Devices by overall compliance status (compliance/count). |
 | `dnac_device_clients` | gauge | {client} | `device`, `family`, `role`, `site`, `type` | Clients connected to the device. |
@@ -57,8 +57,8 @@
 | `dnac_device_uptime_seconds` | gauge | s | `device`, `family`, `role`, `site` | Device uptime. |
 | `dnac_devices` | gauge | {device} | `family`, `health`, `reachability`, `role`, `site` | Network devices by site, family, role, reachability and health bucket (poor 1-3, fair 4-7, good 8-10). |
 | `dnac_devices_cpu_utilization_percent` | histogram | % | `family` | Distribution of device CPU utilisation by family. |
-| `dnac_devices_health_score` | histogram | {score} | `family`, `site` | Distribution of device health scores by site and family. |
-| `dnac_devices_maintenance` | gauge | {device} | `family`, `site` | Network devices in maintenance mode. |
+| `dnac_devices_health_score` | histogram | {score} | `family` | Distribution of device health scores by family. |
+| `dnac_devices_maintenance` | gauge | {device} | `family`, `site` | Network devices in maintenance mode (only sites and families with at least one). |
 | `dnac_devices_memory_utilization_percent` | histogram | % | `family` | Distribution of device memory utilisation by family. |
 | `dnac_eox_devices` | gauge | {device} | `type` | Devices with an End-of-Life / End-of-Sale alert, by alert type. |
 | `dnac_fabric_devices` | gauge | {device} | `kind`, `name`, `state` | Fabric devices per entity and health state. |
@@ -92,10 +92,8 @@
 | `dnac_service_transactions` | gauge | {transaction} | `server`, `service` | Transactions per service and server in the last Assurance interval. |
 | `dnac_site_client_data_usage_bytes` | gauge | By | `site`, `site_id`, `site_type` | Client data usage per site in the summary window. |
 | `dnac_site_clients` | gauge | {client} | `site`, `site_id`, `site_type`, `type` | Clients per site and type (site health summary). |
-| `dnac_site_clients_good_health` | gauge | {client} | `site`, `site_id`, `site_type`, `type` | Clients in good health per site and type. |
 | `dnac_site_clients_good_health_percent` | gauge | % | `site`, `site_id`, `site_type`, `type` | Percentage of clients in good health per site and type. |
 | `dnac_site_devices` | gauge | {device} | `role`, `site`, `site_id`, `site_type` | Network devices per site and role (site health summary). |
-| `dnac_site_devices_good_health` | gauge | {device} | `role`, `site`, `site_id`, `site_type` | Network devices in good health per site and role. |
 | `dnac_site_devices_good_health_percent` | gauge | % | `role`, `site`, `site_id`, `site_type` | Percentage of network devices in good health per site and role. |
 | `dnac_site_health_sites` | gauge | {site} | `site_type` | Sites with health data, by site type. |
 | `dnac_site_issues` | gauge | {issue} | `priority`, `site`, `site_id`, `site_type` | Open issues per site and priority (site health summary). |
@@ -106,3 +104,6 @@
 | `dnac2otel_api_rate_limit_waits_total` | counter | - | - | Requests delayed by the local rate limiter. Appears after the first wait. |
 | `dnac2otel_api_rate_limit_wait_seconds_total` | counter | s | - | Time spent waiting for the local rate limiter. Appears after the first wait. |
 | `dnac2otel_api_throttled_total` | counter | - | `endpoint` | HTTP 429 answers from Catalyst Center by endpoint. Appears after the first 429. |
+| `dnac2otel_otlp_exports_total` | counter | - | `result` | OTLP exports by result (error if any request of the export failed). Only with --otlp.endpoint. |
+| `dnac2otel_otlp_requests_total` | counter | - | `result` | OTLP export requests by result (exports are split by --otlp.max-batch-series). Only with --otlp.endpoint. |
+| `dnac2otel_otlp_export_points` | gauge | - | - | Data points in the last OTLP export. Only with --otlp.endpoint. |

@@ -6,7 +6,42 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Lower default cardinality for large deployments (a 400-building, 40,000
+  client mock went from about 140,000 to about 13,700 series):
+  - `site_health` exports area sites only by default (`siteType` filter on
+    the request) and only `role="all"` (`--collector.site_health.device-roles`
+    opts in). The `dnac_site_*_good_health` counts and the `priority="all"`
+    issue series were removed (use the percentages and `sum`).
+  - `devices` aggregates at site depth 3 by default (was 4). The device
+    health histogram is per family only, `dnac_devices_maintenance` only
+    has series for sites with devices in maintenance, and AP radio
+    histograms have 4 buckets.
+  - Client histograms have no `ssid` label (counts and onboarding failures
+    keep it), and only the overall health score is exported. Onboarding
+    failures have no `band`; roaming metrics are per site; step durations
+    per client type; link errors per site and type. Data rate, link error,
+    step and roaming histograms have fewer buckets.
+- `site_health` default interval is 10 minutes (was 5).
+
+### Fixed
+
+- `services`: request at most 100 rows per page (the API answers HTTP 400,
+  code 2005, above 100).
+- OTLP push to a receiver with the default 4 MiB gRPC limit failed for large
+  deployments. Exports are now gzip-compressed (`--otlp.compression`) and
+  split into requests of at most `--otlp.max-batch-series` (2,000) points.
+  Rejected requests are logged with their size, and counted in
+  `dnac2otel_otlp_exports_total` and `dnac2otel_otlp_requests_total`.
+
 ### Added
+
+- `dnac2otel sizing` and `dnac2otel mock --buildings` to size a
+  configuration for large deployments.
+- `dnac2otel_collector_series` counts Prometheus series (histogram buckets
+  included); the status page shows OTLP points and Prometheus series per
+  collector, with totals.
 
 - Read-only Catalyst Center API client: GET only plus the token request,
   global rate limiter, token refresh, 429 back-off and 1-based paging.
