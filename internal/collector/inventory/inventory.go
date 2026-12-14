@@ -81,7 +81,8 @@ func compliance(ctx context.Context, env *collector.Env, s *snapshot.Snapshot) {
 			same++
 		}
 	}
-	filterWorks := !(total.Response > 0 && same == len(ComplianceStatuses))
+	// If every status returns the total, the filter is ignored.
+	filterWorks := total.Response <= 0 || same != len(ComplianceStatuses)
 	if !filterWorks {
 		env.Log.Warn("compliance/count ignores complianceStatus; using compliance/detail only")
 	} else {

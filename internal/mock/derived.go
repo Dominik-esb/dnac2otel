@@ -44,16 +44,16 @@ func (d *Dataset) siteSummary(st *Site) api.SiteHealthSummary {
 		}
 		g := good(hs)
 		all.add(g)
-		switch {
-		case dev.DeviceFamily == "Unified AP":
+		switch dev.DeviceFamily {
+		case "Unified AP":
 			ap.add(g)
 			wireless.add(g)
-		case dev.DeviceFamily == "Wireless Controller":
+		case "Wireless Controller":
 			wlc.add(g)
 			wireless.add(g)
-		case dev.DeviceFamily == "Routers":
+		case "Routers":
 			router.add(g)
-		case dev.DeviceFamily == "Switches and Hubs":
+		case "Switches and Hubs":
 			sw.add(g)
 			switch dev.DeviceRole {
 			case "ACCESS":
