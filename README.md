@@ -9,8 +9,11 @@ Client Health, Network Health and Site views of the Catalyst Center UI.
 
 It is modelled on [opnsense2otel](https://github.com/rknightion/opnsense2otel).
 
-![Client Health dashboard](docs/client-health.png)
-<!-- Screenshot placeholder: add docs/client-health.png from the mock stack. -->
+![Client Health dashboard](docs/images/client-health.png)
+
+![Network Health dashboard](docs/images/network-health.png)
+
+Screenshots from the Compose mock stack (synthetic data).
 
 ## Features
 
