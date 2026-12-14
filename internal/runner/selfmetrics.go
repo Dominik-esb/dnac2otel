@@ -21,6 +21,9 @@ type SelfMetrics struct {
 	rlWaitSecs   metric.Float64Counter
 	throttled    metric.Int64Counter
 	tokenRefresh metric.Int64Counter
+	otlpExports  metric.Int64Counter
+	otlpRequests metric.Int64Counter
+	otlpPoints   metric.Int64Gauge
 }
 
 // NewSelfMetrics registers the self metrics. The observable gauges read
@@ -66,6 +69,18 @@ func NewSelfMetrics(m metric.Meter, r *Runner, version, revision string) (*SelfM
 		metric.WithDescription("API token requests by result."), metric.WithUnit("{request}")); err != nil {
 		return nil, err
 	}
+	if s.otlpExports, err = m.Int64Counter("dnac2otel_otlp_exports",
+		metric.WithDescription("OTLP exports by result (error if any request of the export failed)."), metric.WithUnit("{export}")); err != nil {
+		return nil, err
+	}
+	if s.otlpRequests, err = m.Int64Counter("dnac2otel_otlp_requests",
+		metric.WithDescription("OTLP export requests by result (large exports are split, see --otlp.max-batch-series)."), metric.WithUnit("{request}")); err != nil {
+		return nil, err
+	}
+	if s.otlpPoints, err = m.Int64Gauge("dnac2otel_otlp_export_points",
+		metric.WithDescription("Data points (series) in the last OTLP export."), metric.WithUnit("{point}")); err != nil {
+		return nil, err
+	}
 	lastSuccess, err := m.Float64ObservableGauge("dnac2otel_collector_last_success_timestamp_seconds",
 		metric.WithDescription("Unix time of the last successful collector run."), metric.WithUnit("s"))
 	if err != nil {
@@ -77,7 +92,7 @@ func NewSelfMetrics(m metric.Meter, r *Runner, version, revision string) (*SelfM
 		return nil, err
 	}
 	series, err := m.Int64ObservableGauge("dnac2otel_collector_series",
-		metric.WithDescription("Time series exported by the collector's current snapshot."), metric.WithUnit("{series}"))
+		metric.WithDescription("Prometheus series exported by the collector's current snapshot (histogram buckets, _sum and _count counted)."), metric.WithUnit("{series}"))
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +131,7 @@ func NewSelfMetrics(m metric.Meter, r *Runner, version, revision string) (*SelfM
 				ok = 1
 			}
 			o.ObserveInt64(success, ok, a)
-			o.ObserveInt64(series, int64(st.Series), a)
+			o.ObserveInt64(series, int64(st.PromSeries), a)
 			if !st.LastSuccess.IsZero() {
 				o.ObserveFloat64(lastSuccess, float64(st.LastSuccess.UnixNano())/1e9, a)
 			}
@@ -171,4 +186,21 @@ func (s *SelfMetrics) TokenRefresh(ok bool) {
 		result = "error"
 	}
 	s.tokenRefresh.Add(context.Background(), 1, metric.WithAttributes(attribute.String("result", result)))
+}
+
+// OTLPExport implements app.ExportObserver.
+func (s *SelfMetrics) OTLPExport(points, requests, failed int) {
+	ctx := context.Background()
+	result := "success"
+	if failed > 0 {
+		result = "error"
+	}
+	s.otlpExports.Add(ctx, 1, metric.WithAttributes(attribute.String("result", result)))
+	if ok := requests - failed; ok > 0 {
+		s.otlpRequests.Add(ctx, int64(ok), metric.WithAttributes(attribute.String("result", "success")))
+	}
+	if failed > 0 {
+		s.otlpRequests.Add(ctx, int64(failed), metric.WithAttributes(attribute.String("result", "error")))
+	}
+	s.otlpPoints.Record(ctx, int64(points))
 }

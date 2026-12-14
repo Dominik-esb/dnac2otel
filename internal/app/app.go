@@ -73,13 +73,15 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, build Build,
 		return nil, err
 	}
 	mpOpts := []sdkmetric.Option{sdkmetric.WithResource(res), sdkmetric.WithReader(promExp)}
+	var batch *batchExporter
 	if cfg.OTLPEndpoint != "" {
 		exp, err := otlpExporter(ctx, cfg)
 		if err != nil {
 			return nil, err
 		}
-		mpOpts = append(mpOpts, sdkmetric.WithReader(sdkmetric.NewPeriodicReader(exp,
-			sdkmetric.WithInterval(cfg.OTLPInterval), sdkmetric.WithProducer(store))))
+		batch = newBatchExporter(exp, cfg.OTLPMaxBatch, log)
+		mpOpts = append(mpOpts, sdkmetric.WithReader(sdkmetric.NewPeriodicReader(batch,
+			sdkmetric.WithInterval(cfg.OTLPInterval), sdkmetric.WithTimeout(cfg.OTLPInterval), sdkmetric.WithProducer(store))))
 	}
 	for _, mk := range opts.ExtraReaders {
 		mpOpts = append(mpOpts, sdkmetric.WithReader(mk(store)))
@@ -101,6 +103,9 @@ func New(ctx context.Context, cfg *config.Config, log *slog.Logger, build Build,
 		return nil, err
 	}
 	r.SetClient(c, self)
+	if batch != nil {
+		batch.setObserver(self)
+	}
 	return &App{Config: cfg, Runner: r, Store: store, Provider: mp, Registry: reg, Log: log, build: build}, nil
 }
 
@@ -117,6 +122,11 @@ func otlpExporter(ctx context.Context, cfg *config.Config) (sdkmetric.Exporter, 
 		if cfg.OTLPInsecure {
 			o = append(o, otlpmetrichttp.WithInsecure())
 		}
+		if cfg.OTLPCompression == "gzip" {
+			o = append(o, otlpmetrichttp.WithCompression(otlpmetrichttp.GzipCompression))
+		} else {
+			o = append(o, otlpmetrichttp.WithCompression(otlpmetrichttp.NoCompression))
+		}
 		return otlpmetrichttp.New(ctx, o...)
 	default:
 		o := []otlpmetricgrpc.Option{}
@@ -128,6 +138,7 @@ func otlpExporter(ctx context.Context, cfg *config.Config) (sdkmetric.Exporter, 
 		if cfg.OTLPInsecure {
 			o = append(o, otlpmetricgrpc.WithInsecure())
 		}
+		o = append(o, otlpmetricgrpc.WithCompressor(cfg.OTLPCompression))
 		return otlpmetricgrpc.New(ctx, o...)
 	}
 }
@@ -152,9 +163,16 @@ func (a *App) Handler() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		sts := a.Runner.Statuses()
+		points, series := 0, 0
+		for _, st := range sts {
+			points += st.Series
+			series += st.PromSeries
+		}
 		_ = statusPage.Execute(w, map[string]any{
 			"Version": a.build.Version, "Cluster": a.Config.Cluster, "MetricsPath": a.Config.MetricsPath,
-			"OTLP": a.Config.OTLPEndpoint, "Collectors": a.Runner.Statuses(), "Now": time.Now(),
+			"OTLP": a.Config.OTLPEndpoint, "MaxBatch": a.Config.OTLPMaxBatch, "Compression": a.Config.OTLPCompression,
+			"Collectors": sts, "Points": points, "PromSeries": series, "Now": time.Now(),
 		})
 	})
 	return mux
@@ -173,10 +191,10 @@ var statusPage = template.Must(template.New("status").Funcs(template.FuncMap{
 <style>body{font-family:system-ui,sans-serif;margin:2em}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}.err{color:#b00}.ok{color:#070}</style>
 </head><body>
 <h1>dnac2otel {{.Version}}</h1>
-<p>Cluster: <b>{{.Cluster}}</b> &middot; <a href="{{.MetricsPath}}">{{.MetricsPath}}</a> &middot; <a href="/healthz">/healthz</a> &middot; <a href="/readyz">/readyz</a>{{if .OTLP}} &middot; OTLP: {{.OTLP}}{{end}}</p>
-<table><tr><th>Collector</th><th>Enabled</th><th>Interval</th><th>Last run</th><th>Duration</th><th>Last success</th><th>Series</th><th>Runs / failures</th><th>Last error</th></tr>
-{{range .Collectors}}<tr><td>{{.Name}}</td><td>{{if .Enabled}}yes{{else}}no{{end}}</td><td>{{.Interval}}</td><td>{{ago .LastRun}}{{if .Running}} (running){{end}}</td><td>{{dur .LastDuration}}</td><td>{{ago .LastSuccess}}</td><td>{{.Series}}</td><td>{{.Runs}} / {{.Failures}}</td><td class="{{if .LastError}}err{{else}}ok{{end}}">{{if .LastError}}{{.LastError}}{{else}}-{{end}}</td></tr>
-{{end}}</table>
+<p>Cluster: <b>{{.Cluster}}</b> &middot; <a href="{{.MetricsPath}}">{{.MetricsPath}}</a> &middot; <a href="/healthz">/healthz</a> &middot; <a href="/readyz">/readyz</a>{{if .OTLP}} &middot; OTLP: {{.OTLP}} ({{.Compression}}, up to {{.MaxBatch}} points per request){{end}}</p>
+<table><tr><th>Collector</th><th>Enabled</th><th>Interval</th><th>Last run</th><th>Duration</th><th>Last success</th><th>OTLP points</th><th>Prometheus series</th><th>Runs / failures</th><th>Last error</th></tr>
+{{range .Collectors}}<tr><td>{{.Name}}</td><td>{{if .Enabled}}yes{{else}}no{{end}}</td><td>{{.Interval}}</td><td>{{ago .LastRun}}{{if .Running}} (running){{end}}</td><td>{{dur .LastDuration}}</td><td>{{ago .LastSuccess}}</td><td>{{.Series}}</td><td>{{.PromSeries}}</td><td>{{.Runs}} / {{.Failures}}</td><td class="{{if .LastError}}err{{else}}ok{{end}}">{{if .LastError}}{{.LastError}}{{else}}-{{end}}</td></tr>
+{{end}}<tr><th colspan="6">Total (collector snapshots, without self metrics)</th><th>{{.Points}}</th><th>{{.PromSeries}}</th><th colspan="2"></th></tr></table>
 </body></html>`))
 
 // Serve runs the HTTP server and the collectors until ctx is done.
