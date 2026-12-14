@@ -249,7 +249,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Clients in the client list for the selection.",
+      "description": "Clients in the client list for the selection. Clients seen in the collector window (--collector.clients.window, default 10m).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -304,7 +304,7 @@
           "refId": "A"
         }
       ],
-      "title": "Total clients",
+      "title": "Total clients (last 10 min)",
       "type": "stat"
     },
     {
@@ -312,7 +312,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Connected clients.",
+      "description": "Connected clients. Clients seen in the collector window (--collector.clients.window, default 10m).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -359,7 +359,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(dnac_clients{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",status=\"connected\"})",
+          "expr": "sum(dnac_clients{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",status=\"connected\"}) or vector(0)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -367,7 +367,7 @@
           "refId": "A"
         }
       ],
-      "title": "Active",
+      "title": "Active (last 10 min)",
       "type": "stat"
     },
     {
@@ -375,7 +375,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Clients that are not connected.",
+      "description": "Clients that disconnected within the window (failed or left). Clients seen in the collector window (--collector.clients.window, default 10m).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -422,7 +422,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(dnac_clients{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",status!=\"connected\"})",
+          "expr": "sum(dnac_clients{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",status=\"disconnected\"}) or vector(0)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -430,7 +430,7 @@
           "refId": "A"
         }
       ],
-      "title": "Inactive",
+      "title": "Inactive (last 10 min)",
       "type": "stat"
     },
     {
@@ -514,7 +514,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Clients in the list, clients that onboarded (connected) and clients whose onboarding failed.",
+      "description": "Clients in the window, clients that are connected or still connecting, and clients that are not connected and report a failure reason. Clients seen in the collector window (--collector.clients.window, default 10m).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -578,12 +578,25 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(dnac_clients{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",status=\"connected\"})",
+          "expr": "sum(dnac_clients{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",status=\"connected\"}) or vector(0)",
           "format": "time_series",
           "instant": true,
-          "legendFormat": "Onboarded",
+          "legendFormat": "Connected",
           "range": false,
           "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum(dnac_clients{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",status=\"connecting\"}) or vector(0)",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "Connecting",
+          "range": false,
+          "refId": "C"
         },
         {
           "datasource": {
@@ -596,10 +609,10 @@
           "instant": true,
           "legendFormat": "Failed onboarding",
           "range": false,
-          "refId": "C"
+          "refId": "D"
         }
       ],
-      "title": "Onboarding funnel",
+      "title": "Onboarding funnel (last 10 min)",
       "type": "bargauge"
     },
     {
@@ -607,7 +620,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Failed clients by the stage that failed (association, authentication, DHCP, other).",
+      "description": "Failed clients by the stage that failed (association, authentication, DHCP, other). Clients seen in the collector window (--collector.clients.window, default 10m).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -666,7 +679,7 @@
           "refId": "A"
         }
       ],
-      "title": "Onboarding failures by stage",
+      "title": "Onboarding failures by stage (last 10 min)",
       "type": "bargauge"
     },
     {
@@ -674,7 +687,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Clients by health score: good 8-10, fair 4-7, poor 1-3, no data.",
+      "description": "Clients by health score: good 8-10, fair 4-7, poor 1-3, no data (no score reported). Clients seen in the collector window (--collector.clients.window, default 10m).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -826,7 +839,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"0\"})",
+          "expr": "(sum(dnac_clients{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) - (sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"+Inf\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"0\"})))",
           "format": "time_series",
           "instant": true,
           "legendFormat": "No data",
@@ -834,7 +847,7 @@
           "refId": "D"
         }
       ],
-      "title": "Connectivity (health score)",
+      "title": "Connectivity (health score) (last 10 min)",
       "type": "bargauge"
     },
     {
@@ -1538,7 +1551,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Client KPIs per site (site depth set by --collector.clients.site-depth).",
+      "description": "Client KPIs per site (site depth set by --collector.clients.site-depth). Onboarding success = connected / (connected + failed). Clients seen in the collector window (--collector.clients.window, default 10m).",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -1680,7 +1693,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "100 * sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) / (sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) + (sum by (site) (dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\"}) or (0 * sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"}))))",
+          "expr": "100 * sum by (site) (dnac_clients{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\",status=\"connected\"}) / (sum by (site) (dnac_clients{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\",status=\"connected\"}) + (sum by (site) (dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\"}) or (0 * sum by (site) (dnac_clients{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\",status=\"connected\"}))))",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -1740,7 +1753,7 @@
           "refId": "F"
         }
       ],
-      "title": "Sites",
+      "title": "Sites (last 10 min)",
       "transformations": [
         {
           "id": "merge",
@@ -1830,7 +1843,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "bottomk(3, 100 * sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) / (sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) + (sum by (site) (dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\"}) or (0 * sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"})))))",
+          "expr": "bottomk(3, 100 * sum by (site) (dnac_clients{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\",status=\"connected\"}) / (sum by (site) (dnac_clients{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\",status=\"connected\"}) + (sum by (site) (dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\"}) or (0 * sum by (site) (dnac_clients{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\",status=\"connected\"})))))",
           "format": "time_series",
           "instant": true,
           "legendFormat": "{{site}}",

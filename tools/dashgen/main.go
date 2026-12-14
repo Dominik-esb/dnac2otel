@@ -71,8 +71,12 @@ func clientHealth() obj {
 	good := fmt.Sprintf("(%s - %s)", bucket(h, ov, le(10)), bucket(h, ov, le(7)))
 	fair := fmt.Sprintf("(%s - %s)", bucket(h, ov, le(7)), bucket(h, ov, le(3)))
 	poor := fmt.Sprintf("(%s - %s)", bucket(h, ov, le(3)), bucket(h, ov, le(0)))
-	nodata := bucket(h, ov, le(0))
 	monitored := fmt.Sprintf("(%s - %s)", bucket(h, ov, "+Inf"), bucket(h, ov, le(0)))
+	// No data: clients in the window without a score (nulls are not exported
+	// as 0) or with score 0.
+	nodata := fmt.Sprintf("(sum(dnac_clients{%s}) - %s)", hs, monitored)
+	const win = " (last 10 min)"
+	const winDesc = " Clients seen in the collector window (--collector.clients.window, default 10m)."
 
 	g.row("Overview")
 	g.add(stat("Wireless client health", "Percentage of wireless clients in good health (client-health API).", "percent", pctHealth,
@@ -81,19 +85,20 @@ func clientHealth() obj {
 		qi(`dnac_client_health_score_percent{type="wired"}`, "")), 4, 4)
 	g.add(stat("Healthy clients (filtered)", "Clients with health score 8-10 among clients with a score, for the selected site/type/band (SSID does not apply).", "percent", pctHealth,
 		qi("100 * "+good+" / "+monitored, "")), 4, 4)
-	g.add(stat("Total clients", "Clients in the client list for the selection.", "short", plain, qi(`sum(dnac_clients{`+cs+`})`, "")), 3, 4)
-	g.add(stat("Active", "Connected clients.", "short", thresholds(thr{"green", nil}), qi(`sum(dnac_clients{`+cs+`,status="connected"})`, "")), 3, 4)
-	g.add(stat("Inactive", "Clients that are not connected.", "short", thresholds(thr{"text", nil}), qi(`sum(dnac_clients{`+cs+`,status!="connected"})`, "")), 3, 4)
+	g.add(stat("Total clients"+win, "Clients in the client list for the selection."+winDesc, "short", plain, qi(`sum(dnac_clients{`+cs+`})`, "")), 3, 4)
+	g.add(stat("Active"+win, "Connected clients."+winDesc, "short", thresholds(thr{"green", nil}), qi(`sum(dnac_clients{`+cs+`,status="connected"}) or vector(0)`, "")), 3, 4)
+	g.add(stat("Inactive"+win, "Clients that disconnected within the window (failed or left)."+winDesc, "short", thresholds(thr{"text", nil}), qi(`sum(dnac_clients{`+cs+`,status="disconnected"}) or vector(0)`, "")), 3, 4)
 	g.add(stat("New", "Clients in the NEW score category (client-health API, all sites).", "short", plain, qi(`sum(dnac_client_health_category_clients{category="new",type=~"wired|wireless"}) or vector(0)`, "")), 3, 4)
 
 	g.row("Onboarding and connectivity")
-	g.add(bargauge("Onboarding funnel", "Clients in the list, clients that onboarded (connected) and clients whose onboarding failed.", "short", plain, true,
+	g.add(bargauge("Onboarding funnel"+win, "Clients in the window, clients that are connected or still connecting, and clients that are not connected and report a failure reason."+winDesc, "short", plain, true,
 		qi(`sum(dnac_clients{`+cs+`})`, "Clients"),
-		qi(`sum(dnac_clients{`+cs+`,status="connected"})`, "Onboarded"),
+		qi(`sum(dnac_clients{`+cs+`,status="connected"}) or vector(0)`, "Connected"),
+		qi(`sum(dnac_clients{`+cs+`,status="connecting"}) or vector(0)`, "Connecting"),
 		qi(`sum(dnac_clients_onboarding_failures{`+fs+`}) or vector(0)`, "Failed onboarding")), 8, 7)
-	g.add(bargauge("Onboarding failures by stage", "Failed clients by the stage that failed (association, authentication, DHCP, other).", "short",
+	g.add(bargauge("Onboarding failures by stage"+win, "Failed clients by the stage that failed (association, authentication, DHCP, other)."+winDesc, "short",
 		thresholds(thr{"red", nil}), true, qi(`sum by (stage) (dnac_clients_onboarding_failures{`+fs+`})`, "{{stage}}")), 8, 7)
-	conn := bargauge("Connectivity (health score)", "Clients by health score: good 8-10, fair 4-7, poor 1-3, no data.", "short", plain, true,
+	conn := bargauge("Connectivity (health score)"+win, "Clients by health score: good 8-10, fair 4-7, poor 1-3, no data (no score reported)."+winDesc, "short", plain, true,
 		qi(good, "Good"), qi(fair, "Fair"), qi(poor, "Poor"), qi(nodata, "No data"))
 	conn["fieldConfig"].(obj)["overrides"] = []obj{
 		colorOverride("Good", "green"), colorOverride("Fair", "orange"), colorOverride("Poor", "red"), colorOverride("No data", "text"),
@@ -121,14 +126,15 @@ func clientHealth() obj {
 
 	g.row("Site analytics")
 	site := func(expr string) string { return expr }
-	onbOK := `sum by (site) (dnac_clients_onboarding_duration_seconds_count{` + hs + `})`
+	// Onboarding success = connected / (connected + failed) in the window.
+	onbOK := `sum by (site) (dnac_clients{` + fs + `,status="connected"})`
 	onbFail := `(sum by (site) (dnac_clients_onboarding_failures{` + fs + `}) or (0 * ` + onbOK + `))`
 	onbPct := "100 * " + onbOK + " / (" + onbOK + " + " + onbFail + ")"
-	onbDur := `sum by (site) (dnac_clients_onboarding_duration_seconds_sum{` + hs + `}) / ` + onbOK
+	onbDur := `sum by (site) (dnac_clients_onboarding_duration_seconds_sum{` + hs + `}) / sum by (site) (dnac_clients_onboarding_duration_seconds_count{` + hs + `})`
 	speed := `sum by (site) (dnac_clients_data_rate_mbps_sum{` + hs + `}) / sum by (site) (dnac_clients_data_rate_mbps_count{` + hs + `})`
 	roamPct := `100 * sum by (site) (dnac_clients_roaming_successes{` + rs + `}) / sum by (site) (dnac_clients_roaming_attempts{` + rs + `}) > -1`
 	roamDur := `sum by (site) (dnac_clients_roaming_duration_seconds_sum{` + rs + `}) / sum by (site) (dnac_clients_roaming_duration_seconds_count{` + rs + `})`
-	t := table("Sites", "Client KPIs per site (site depth set by --collector.clients.site-depth).",
+	t := table("Sites"+win, "Client KPIs per site (site depth set by --collector.clients.site-depth). Onboarding success = connected / (connected + failed)."+winDesc,
 		map[string]string{"site": "Site", "Value #A": "Clients", "Value #B": "Onboarding success", "Value #C": "Onboarding time",
 			"Value #D": "Connection speed (Mbps)", "Value #E": "Roaming success", "Value #F": "Roaming time"},
 		map[string]string{"Onboarding success": "percent", "Onboarding time": "s", "Roaming success": "percent", "Roaming time": "s", "Connection speed (Mbps)": "short"},
