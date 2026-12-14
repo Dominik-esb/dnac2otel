@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `--client.max-retries=0` disables retries; before, the client turned 0
+  into 3. Negative values are a configuration error (#1).
 - Network Health: "Unreachable devices" is now "Device reachability"
   (`reachabilityHealthStatus`) plus a separate "Device communication
   state" panel. The site table counts `unreachable` and `down` as

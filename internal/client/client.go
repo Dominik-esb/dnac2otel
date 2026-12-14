@@ -64,7 +64,9 @@ type Config struct {
 	Burst int
 	// RequestTimeout bounds a single HTTP request (default 60s).
 	RequestTimeout time.Duration
-	// MaxRetries for 429, 5xx and transport errors (default 3).
+	// MaxRetries for 429, 5xx and transport errors. 0 disables retries;
+	// negative values are rejected by New. The command-line default (3)
+	// comes from the config package.
 	MaxRetries int
 	// ThrottleBackoff is used after a 429 without Retry-After (default 20s).
 	ThrottleBackoff time.Duration
@@ -111,9 +113,7 @@ func New(cfg Config) (*Client, error) {
 		cfg.RequestTimeout = 60 * time.Second
 	}
 	if cfg.MaxRetries < 0 {
-		cfg.MaxRetries = 0
-	} else if cfg.MaxRetries == 0 {
-		cfg.MaxRetries = 3
+		return nil, fmt.Errorf("max retries must not be negative, got %d", cfg.MaxRetries)
 	}
 	if cfg.ThrottleBackoff <= 0 {
 		cfg.ThrottleBackoff = 20 * time.Second

@@ -140,7 +140,7 @@ func Parse(args []string, getenv func(string) string) (*Config, error) {
 	fs.Float64Var(&c.RateLimit, "client.rate-limit", 1, "global API request rate (requests per second)")
 	fs.IntVar(&c.Burst, "client.burst", 3, "global API request burst")
 	fs.DurationVar(&c.RequestTimeout, "client.timeout", 60*time.Second, "timeout of a single API request")
-	fs.IntVar(&c.MaxRetries, "client.max-retries", 3, "retries for 429, 5xx and network errors")
+	fs.IntVar(&c.MaxRetries, "client.max-retries", 3, "retries for 429, 5xx and network errors (0 = no retries; negative values are rejected)")
 	fs.StringVar(&c.OTLPEndpoint, "otlp.endpoint", "", "OTLP endpoint (host:port for grpc, host:port or URL for http); empty disables OTLP push")
 	fs.StringVar(&c.OTLPProtocol, "otlp.protocol", "grpc", "OTLP protocol: grpc or http")
 	fs.DurationVar(&c.OTLPInterval, "otlp.interval", 60*time.Second, "OTLP export interval")
@@ -254,6 +254,9 @@ func (c *Config) validate() error {
 		if cc.Timeout <= 0 {
 			cc.Timeout = cc.Interval * 9 / 10
 		}
+	}
+	if c.MaxRetries < 0 {
+		errs = append(errs, fmt.Errorf("--client.max-retries must not be negative, got %d", c.MaxRetries))
 	}
 	if c.SiteHealthMaxDepth < 0 {
 		errs = append(errs, errors.New("--collector.site_health.max-depth must not be negative"))

@@ -112,7 +112,7 @@ the status page or in metrics. The same goes for the API token.
 | `--client.rate-limit` | `1` | API requests per second, shared by all collectors |
 | `--client.burst` | `3` | Rate limiter burst |
 | `--client.timeout` | `1m` | Timeout of a single request |
-| `--client.max-retries` | `3` | Retries for 429, 5xx and network errors |
+| `--client.max-retries` | `3` | Retries for 429, 5xx and network errors. `0` disables retries; negative values are a configuration error |
 | `--otlp.endpoint` | - | OTLP endpoint (empty means no push) |
 | `--otlp.protocol` | `grpc` | `grpc` or `http` |
 | `--otlp.interval` | `1m` | OTLP export interval |

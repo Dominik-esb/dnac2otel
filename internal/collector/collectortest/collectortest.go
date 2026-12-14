@@ -46,7 +46,7 @@ func New(t *testing.T, opts mock.Options, env map[string]string, wrap ...func(ht
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := client.New(client.Config{BaseURL: srv.URL, Username: "tester", Password: "test-password", RateLimit: 1000, Burst: 1000})
+	c, err := client.New(client.Config{BaseURL: srv.URL, Username: "tester", Password: "test-password", RateLimit: 1000, Burst: 1000, MaxRetries: 3})
 	if err != nil {
 		t.Fatal(err)
 	}

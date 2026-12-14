@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Dominik-esb/dnac2otel/internal/config"
 	"github.com/Dominik-esb/dnac2otel/internal/mock"
 )
 
@@ -30,7 +31,7 @@ func newMock(t *testing.T, opts mock.Options) (*mock.Server, *httptest.Server) {
 func newClient(t *testing.T, base string, mod func(*Config)) *Client {
 	t.Helper()
 	cfg := Config{BaseURL: base, Username: "tester", Password: "s3cret-test", RateLimit: 1000, Burst: 100,
-		ThrottleBackoff: 10 * time.Millisecond, RetryBackoff: time.Millisecond}
+		ThrottleBackoff: 10 * time.Millisecond, RetryBackoff: time.Millisecond, MaxRetries: 3}
 	if mod != nil {
 		mod(&cfg)
 	}
@@ -224,6 +225,49 @@ func TestThrottleDefaultBackoffAndGiveUp(t *testing.T) {
 	}
 	if d := time.Since(start); d < 40*time.Millisecond {
 		t.Fatalf("expected two backoffs of 20ms, took %v", d)
+	}
+}
+
+// Regression test for issue #1: an explicit --client.max-retries=0 must
+// disable retries. Omitted gives the default of 3 retries (4 attempts).
+func TestMaxRetriesFromConfig(t *testing.T) {
+	var gets atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == AuthPath {
+			_, _ = w.Write([]byte(`{"Token":"test-token"}`))
+			return
+		}
+		gets.Add(1)
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	env := map[string]string{"DNAC2OTEL_DNAC_URL": srv.URL, "DNAC2OTEL_DNAC_USERNAME": "tester", "DNAC2OTEL_PASSWORD": "s3cret-test"}
+	for _, tc := range []struct {
+		args     []string
+		attempts int64
+	}{{nil, 4}, {[]string{"--client.max-retries=0"}, 1}, {[]string{"--client.max-retries=1"}, 2}} {
+		cfg, err := config.Parse(tc.args, func(k string) string { return env[k] })
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := New(Config{BaseURL: cfg.DNACURL, Username: cfg.Username, Password: cfg.Password,
+			RateLimit: 1000, Burst: 100, RetryBackoff: time.Millisecond, MaxRetries: cfg.MaxRetries})
+		if err != nil {
+			t.Fatal(err)
+		}
+		gets.Store(0)
+		if err := c.Get(context.Background(), "/dna/intent/api/v1/site/count", nil, nil); !IsStatus(err, 503) {
+			t.Fatalf("%v: expected HTTP 503, got %v", tc.args, err)
+		}
+		if got := gets.Load(); got != tc.attempts {
+			t.Errorf("%v: %d GETs, want %d", tc.args, got, tc.attempts)
+		}
+	}
+	if _, err := config.Parse([]string{"--client.max-retries=-1"}, func(k string) string { return env[k] }); err == nil {
+		t.Error("negative --client.max-retries accepted by the config")
+	}
+	if _, err := New(Config{BaseURL: srv.URL, MaxRetries: -1}); err == nil {
+		t.Error("negative MaxRetries accepted by the client")
 	}
 }
 
