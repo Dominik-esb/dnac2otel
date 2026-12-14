@@ -233,7 +233,11 @@ var routes = map[string]handler{
 		count(w, len(d.Devices))
 	},
 	api.PathClients: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
-		page(w, r, filterClients(d.Clients, r.URL.Query().Get("type")), limitClients)
+		in, ok := clientWindow(w, r, d.Clients)
+		if !ok {
+			return
+		}
+		page(w, r, filterClients(in, r.URL.Query().Get("type")), limitClients)
 	},
 	api.PathClientsCount: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
 		q := r.URL.Query()
@@ -241,8 +245,13 @@ var routes = map[string]handler{
 			apiError(w, 400, "Invalid band value. Allowed values are 2.4GHZ, 5GHZ, 6GHZ")
 			return
 		}
-		// Like the real system, only the type filter is honoured here.
-		count(w, len(filterClients(d.Clients, q.Get("type"))))
+		in, ok := clientWindow(w, r, d.Clients)
+		if !ok {
+			return
+		}
+		// Like the real system, only the type filter and the time window are
+		// honoured here (connectionStatus, band, ssid, ... are ignored).
+		count(w, len(filterClients(in, q.Get("type"))))
 	},
 	api.PathInterfaces: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
 		page(w, r, d.Interfaces, limitInterfaces)
@@ -371,6 +380,29 @@ var routes = map[string]handler{
 		}
 		page(w, r, rows, limitApplications)
 	},
+}
+
+// clientWindow keeps the clients whose lastUpdatedTime lies in
+// [startTime, endTime] (epoch milliseconds). Without a window the whole
+// 24-hour population is returned, like the real API.
+func clientWindow(w http.ResponseWriter, r *http.Request, in []api.Client) ([]api.Client, bool) {
+	q := r.URL.Query()
+	if q.Get("startTime") == "" && q.Get("endTime") == "" {
+		return in, true
+	}
+	start, err1 := strconv.ParseInt(q.Get("startTime"), 10, 64)
+	end, err2 := strconv.ParseInt(q.Get("endTime"), 10, 64)
+	if err1 != nil || err2 != nil || start > end {
+		apiError(w, 400, "Invalid startTime/endTime: both are required, in epoch milliseconds, startTime <= endTime")
+		return nil, false
+	}
+	var out []api.Client
+	for _, c := range in {
+		if c.LastUpdatedTime >= start && c.LastUpdatedTime <= end {
+			out = append(out, c)
+		}
+	}
+	return out, true
 }
 
 func filterClients(in []api.Client, typ string) []api.Client {

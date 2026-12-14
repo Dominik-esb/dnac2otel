@@ -136,6 +136,18 @@ func Generate(seed uint64, clients, nBuildings int, epoch uint64, now time.Time)
 		blds = append(blds, bb)
 	}
 
+	// Nested areas below country level (zones and rooms modelled as areas,
+	// as some deployments do). They hold no buildings.
+	for _, b := range blds {
+		country := b.site.parent.Hierarchy
+		if _, ok := byPath[country+"/Zone-A"]; ok {
+			continue
+		}
+		for r := 1; r <= 3; r++ {
+			add(fmt.Sprintf("%s/Zone-A/Room-%d", country, r), "area")
+		}
+	}
+
 	// --- devices
 	ipN := 0
 	nextIP := func() string { ipN++; return fmt.Sprintf("10.0.%d.%d", ipN/250, ipN%250+1) }
@@ -300,14 +312,31 @@ func Generate(seed uint64, clients, nBuildings int, epoch uint64, now time.Time)
 				z -= sd.w
 			}
 		}
-		failRoll := rs.Float64()
+		// Population as the real API returns it without a time window: every
+		// client seen in the last 24 hours. About 28% are connected now, 1%
+		// connecting, 6% failed recently; the rest disconnected minutes to
+		// hours ago and carry no health, RSSI or failure data any more.
+		stateRoll := rs.Float64()
 		stageRoll := rs.Float64()
 		reasonRoll := rs.IntN(12)
 
 		c := api.Client{
 			ID: mac, MACAddress: mac, SiteHierarchy: floor.Hierarchy, SiteHierarchyID: floor.HierarchyID,
-			SiteID: floor.ID, LastUpdatedTime: nowMs, ConnectionStatus: "CONNECTED", Type: "Wired",
+			SiteID: floor.ID, ConnectionStatus: "connected", Type: "Wired",
 		}
+		state, age := "connected", time.Duration(rv.Int64N(int64(4*time.Minute)))
+		switch {
+		case stateRoll < 0.28:
+		case stateRoll < 0.29:
+			state, age = "connecting", time.Duration(rv.Int64N(int64(2*time.Minute)))
+		case stateRoll < 0.35:
+			state, age = "failed", time.Duration(rv.Int64N(int64(9*time.Minute)))
+		case stateRoll < 0.45:
+			state, age = "gone", 2*time.Minute+time.Duration(rv.Int64N(int64(58*time.Minute)))
+		default:
+			state, age = "old", 15*time.Minute+time.Duration(rv.Int64N(int64(23*time.Hour+45*time.Minute)))
+		}
+		c.LastUpdatedTime = nowMs - age.Milliseconds()
 		if wireless {
 			c.Type = "Wireless"
 		}
@@ -318,9 +347,9 @@ func Generate(seed uint64, clients, nBuildings int, epoch uint64, now time.Time)
 		}
 		snr := clamp(math.Round(rssi+95+rv.NormFloat64()*3), 0, 60)
 		onb := &api.ClientOnboarding{}
-		failed := failRoll < 0.06+0.02*rv.Float64()
+		failed := state == "failed"
 		if failed {
-			c.ConnectionStatus = "DISCONNECTED"
+			c.ConnectionStatus = "disconnected"
 			switch {
 			case stageRoll < 0.3 && wireless:
 				r := assocReasons[reasonRoll%len(assocReasons)]
@@ -335,9 +364,6 @@ func Generate(seed uint64, clients, nBuildings int, epoch uint64, now time.Time)
 				r := otherReasons[reasonRoll%len(otherReasons)]
 				onb.OtherFailureReason, onb.LatestFailureReason = s(r), s(r)
 			}
-		} else if rv.Float64() < 0.03 {
-			c.ConnectionStatus = "DISCONNECTED"
-			onb.LatestFailureReason = s(otherReasons[1])
 		}
 		assoc := clamp(logNormal(rv, math.Log(120), 0.5), 10, 3000)
 		auth := clamp(logNormal(rv, math.Log(600), 0.7), 50, 15000)
@@ -421,6 +447,19 @@ func Generate(seed uint64, clients, nBuildings int, epoch uint64, now time.Time)
 			RxRate: f(round(rv.ExpFloat64()*2e5, 0)), TxRate: f(round(rv.ExpFloat64()*8e4, 0)),
 			RxLinkErrorPercentage: f(round(clamp(rv.ExpFloat64()*0.8, 0, 50), 2)),
 			TxLinkErrorPercentage: f(round(clamp(rv.ExpFloat64()*0.5, 0, 50), 2)),
+		}
+		switch state {
+		case "connecting":
+			c.ConnectionStatus = "connecting"
+			c.Health = &api.ClientHealthInfo{}
+			c.Onboarding = &api.ClientOnboarding{}
+			c.Connection.DataRate, c.Connection.LinkSpeed = nil, nil
+		case "gone", "old":
+			c.ConnectionStatus = "disconnected"
+			c.Health = &api.ClientHealthInfo{}
+			c.Onboarding = &api.ClientOnboarding{}
+			c.Traffic = &api.ClientTraffic{}
+			c.Connection.RSSI, c.Connection.SNR, c.Connection.DataRate, c.Connection.LinkSpeed = nil, nil, nil, nil
 		}
 		d.Clients = append(d.Clients, c)
 	}

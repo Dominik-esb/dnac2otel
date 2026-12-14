@@ -68,7 +68,8 @@ func (d *Dataset) siteSummary(st *Site) api.SiteHealthSummary {
 	var clients, wired, wl counter
 	var usage float64
 	for _, c := range d.Clients {
-		if st != nil && !under(c.SiteHierarchy, st.Hierarchy) {
+		// Health summaries count connected clients, not the 24-hour list.
+		if c.ConnectionStatus != "connected" || (st != nil && !under(c.SiteHierarchy, st.Hierarchy)) {
 			continue
 		}
 		var hs *float64
@@ -221,6 +222,9 @@ func (d *Dataset) clientHealth() api.ClientHealth {
 	type agg struct{ total, poor, fair, good, idle, nodata, new, maint float64 }
 	by := map[string]*agg{"ALL": {}, "WIRED": {}, "WIRELESS": {}}
 	for _, c := range d.Clients {
+		if c.ConnectionStatus != "connected" {
+			continue
+		}
 		t := "WIRED"
 		if c.Type == "Wireless" {
 			t = "WIRELESS"
@@ -232,7 +236,7 @@ func (d *Dataset) clientHealth() api.ClientHealth {
 				hs = *c.Health.OverallScore
 			}
 			switch {
-			case c.ConnectionStatus != "CONNECTED" && hs == 0:
+			case c.ConnectionStatus != "connected" && hs == 0:
 				a.idle++
 			case hs == 0:
 				a.nodata++

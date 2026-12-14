@@ -2,6 +2,7 @@ package mock
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -111,6 +112,51 @@ func TestServicesPageLimit(t *testing.T) {
 		}
 		if resp.StatusCode != want {
 			t.Fatalf("aaaServices limit=%s: HTTP %d, want %d", limit, resp.StatusCode, want)
+		}
+	}
+}
+
+func TestClientsTimeWindow(t *testing.T) {
+	srv := httptest.NewServer(New(Options{Username: "u", Password: "p", Clients: 1000}))
+	defer srv.Close()
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/dna/system/api/v1/auth/token", nil)
+	req.SetBasicAuth("u", "p")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tok struct{ Token string }
+	_ = json.NewDecoder(resp.Body).Decode(&tok)
+	count := func(query string) int {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/dna/data/api/v1/clients/count"+query, nil)
+		req.Header.Set("X-Auth-Token", tok.Token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil || resp.StatusCode != 200 {
+			t.Fatalf("count %s: %v %d", query, err, resp.StatusCode)
+		}
+		var cr struct{ Response struct{ Count int } }
+		_ = json.NewDecoder(resp.Body).Decode(&cr)
+		return cr.Response.Count
+	}
+	now := time.Now().UnixMilli()
+	all := count("")
+	win := count(fmt.Sprintf("?startTime=%d&endTime=%d", now-10*60_000, now))
+	if all != 1000 || win == 0 || win > all/2 {
+		t.Fatalf("24 h population %d, 10 min window %d", all, win)
+	}
+	if got := count("?connectionStatus=connected"); got != all {
+		t.Fatalf("connectionStatus filter must be ignored like on the real API: %d", got)
+	}
+	// Old clients carry no health or radio data; statuses are lowercase.
+	for _, c := range Generate(1, 1000, 0, 1, time.Now()).Clients {
+		switch c.ConnectionStatus {
+		case "connected", "connecting", "disconnected":
+		default:
+			t.Fatalf("status %q", c.ConnectionStatus)
+		}
+		if time.Now().UnixMilli()-c.LastUpdatedTime > int64(time.Hour/time.Millisecond) &&
+			(c.Health.OverallScore != nil || (c.Connection != nil && c.Connection.RSSI != nil)) {
+			t.Fatal("old client with health or RSSI data")
 		}
 	}
 }
