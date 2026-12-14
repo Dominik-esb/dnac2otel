@@ -74,10 +74,27 @@ var buildings = []buildingSpec{
 	{"Global/APAC/JP/Site-E", 1, 0, 0, 2, 1, 0, 6, 8},
 }
 
-// Generate builds a dataset. The structure (sites, devices, clients and their
+// specs returns the building list: the five standard buildings, plus
+// synthetic ones up to n buildings in total (Global/<region>/Country-NN/Site-NNNN)
+// to simulate large deployments.
+func specs(n int) []buildingSpec {
+	out := append([]buildingSpec(nil), buildings...)
+	regions := []string{"EMEA", "AMER", "APAC"}
+	for k := len(out); k < n; k++ {
+		country := k / 10
+		out = append(out, buildingSpec{
+			path:   fmt.Sprintf("Global/%s/Country-%02d/Site-%04d", regions[country%3], country, k),
+			floors: 2, dist: 1, access: 6 + k%5, routers: 1, aps: 6 + k%9, weight: 10,
+		})
+	}
+	return out
+}
+
+// Generate builds a dataset with the given number of buildings (at least the
+// five standard ones). The structure (sites, devices, clients and their
 // identities) depends only on seed; measured values change with epoch so that
 // dashboards show movement over time.
-func Generate(seed uint64, clients int, epoch uint64, now time.Time) *Dataset {
+func Generate(seed uint64, clients, nBuildings int, epoch uint64, now time.Time) *Dataset {
 	rs := rand.New(rand.NewPCG(seed, 1))          // structure
 	rv := rand.New(rand.NewPCG(seed, 1000+epoch)) // values
 	d := &Dataset{Applications: map[string][]api.NetworkApplication{}, Generated: now}
@@ -110,7 +127,7 @@ func Generate(seed uint64, clients int, epoch uint64, now time.Time) *Dataset {
 		floors []*Site
 	}
 	var blds []bld
-	for _, b := range buildings {
+	for _, b := range specs(nBuildings) {
 		st := add(b.path, "building")
 		bb := bld{spec: b, site: st}
 		for fl := 1; fl <= b.floors; fl++ {
@@ -138,7 +155,7 @@ func Generate(seed uint64, clients int, epoch uint64, now time.Time) *Dataset {
 	type wlcRef struct{ name, site string }
 	var wlcs []wlcRef
 	for bi, b := range blds {
-		letter := strings.ToLower(b.site.Name[len(b.site.Name)-1:])
+		letter := strings.ToLower(strings.TrimPrefix(b.site.Name, "Site-"))
 		mk := func(kind, family, role, typ, series string, n int, siteFor func(k int) *Site) {
 			for k := 1; k <= n; k++ {
 				name := fmt.Sprintf("%s-%s-%02d", kind, letter, k)

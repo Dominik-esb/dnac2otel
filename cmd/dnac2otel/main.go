@@ -6,6 +6,7 @@
 //	dnac2otel [flags]        run the exporter
 //	dnac2otel mock [flags]   run a synthetic Catalyst Center API
 //	dnac2otel docs           print the metric reference (Markdown)
+//	dnac2otel sizing         print Prometheus series per metric for a mock deployment
 //	dnac2otel version        print the version
 package main
 
@@ -49,10 +50,12 @@ func main() {
 		err = runMock(ctx, args)
 	case "docs":
 		err = app.WriteDocs(ctx, os.Stdout, app.Build{Version: version, Revision: revision})
+	case "sizing":
+		err = runSizing(ctx, args)
 	case "version":
 		fmt.Printf("dnac2otel %s (%s)\n", version, revision)
 	default:
-		err = fmt.Errorf("unknown command %q (use run, mock, docs or version)", cmd)
+		err = fmt.Errorf("unknown command %q (use run, mock, docs, sizing or version)", cmd)
 	}
 	if err != nil && !errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, "dnac2otel:", err)
@@ -93,6 +96,7 @@ func runMock(ctx context.Context, args []string) error {
 	user := fs.String("username", "admin", "accepted API user")
 	clients := fs.Int("clients", 2000, "number of synthetic clients")
 	seed := fs.Uint64("seed", 1, "dataset seed")
+	nBuildings := fs.Int("buildings", 5, "number of buildings (more than 5 simulates a large deployment)")
 	throttle := fs.Int("throttle-every", 0, "answer every Nth request with HTTP 429 (0 = never)")
 	pageDelay := fs.Duration("page-delay", 0, "delay added to every list request")
 	epoch := fs.Duration("epoch", 5*time.Minute, "how often measured values change")
@@ -107,7 +111,7 @@ func runMock(ctx context.Context, args []string) error {
 	srv := &http.Server{
 		Addr: *listen, ReadHeaderTimeout: 10 * time.Second,
 		Handler: mock.New(mock.Options{
-			Username: *user, Password: pass, Clients: *clients, Seed: *seed,
+			Username: *user, Password: pass, Clients: *clients, Buildings: *nBuildings, Seed: *seed,
 			ThrottleEvery: *throttle, RetryAfter: "2", PageDelay: *pageDelay, Epoch: *epoch,
 		}),
 	}
@@ -117,9 +121,32 @@ func runMock(ctx context.Context, args []string) error {
 		defer cancel()
 		_ = srv.Shutdown(sh)
 	}()
-	log.Info("mock Catalyst Center listening (synthetic data only)", "address", *listen, "clients", *clients)
+	log.Info("mock Catalyst Center listening (synthetic data only)", "address", *listen, "clients", *clients, "buildings", *nBuildings)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
+}
+
+// runSizing runs the enabled collectors once against an in-process mock of
+// the given size and prints the Prometheus series per metric. Collector
+// settings come from DNAC2OTEL_COLLECTOR_* environment variables, so a
+// planned configuration can be sized before it is deployed.
+func runSizing(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("sizing", flag.ContinueOnError)
+	nBuildings := fs.Int("buildings", 400, "number of buildings in the simulated deployment")
+	clients := fs.Int("clients", 40000, "number of clients in the simulated deployment")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	extra := map[string]string{}
+	for _, kv := range os.Environ() {
+		if k, v, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(k, "DNAC2OTEL_COLLECTOR_") {
+			extra[k] = v
+		}
+	}
+	fmt.Printf("# simulated deployment: %d buildings, %d clients\n", *nBuildings, *clients)
+	_, err := app.WriteSizing(ctx, os.Stdout, app.Build{Version: version, Revision: revision},
+		mock.Options{Buildings: *nBuildings, Clients: *clients}, extra)
+	return err
 }
