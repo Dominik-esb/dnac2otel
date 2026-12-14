@@ -65,6 +65,7 @@ pushes OTLP to the collector in the LGTM container. Its own endpoint is at
 ```sh
 cd deploy/compose
 cp .env.example .env                 # set DNAC2OTEL_DNAC_URL and DNAC2OTEL_DNAC_USERNAME
+mkdir -p secrets
 printf '%s\n' 'the-password' > secrets/dnac_password
 docker compose --profile real up -d --build
 ```

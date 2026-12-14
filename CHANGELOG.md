@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- README: the real Catalyst Center quick start creates `secrets/` before
+  writing the password file; it does not exist in a fresh clone (#3).
 - `applications`: the top N ranking covers every page of a site, up to the
   new `--collector.applications.max-pages` (default 10 pages of 100).
   `dnac_application_count` is the total the API reports. A cut list sets
