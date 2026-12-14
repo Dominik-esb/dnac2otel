@@ -36,9 +36,9 @@ const (
 	MaxPageInterfaces          = 1000
 	MaxPageSiteHealthSummaries = 20
 	MaxPageIssues              = 25
-	MaxPageServices            = 500
-	MaxPageFabric              = 500
-	MaxPageApplications        = 500
+	MaxPageServices            = 100 // aaa/dhcp/dnsServices: limit 1-100 (HTTP 400 code 2005 above)
+	MaxPageFabric              = 100 // not verified live; 100 is the safe common limit of /dna/data
+	MaxPageApplications        = 100 // not verified live
 	MaxPageLicenses            = 500
 	MaxPageCompliance          = 500
 )

@@ -11,8 +11,8 @@ import (
 
 func TestDeterministicStructure(t *testing.T) {
 	now := time.Now()
-	a := Generate(1, 500, 1, now)
-	b := Generate(1, 500, 2, now)
+	a := Generate(1, 500, 0, 1, now)
+	b := Generate(1, 500, 0, 2, now)
 	if len(a.Devices) != len(b.Devices) || len(a.Clients) != len(b.Clients) || len(a.Interfaces) != len(b.Interfaces) {
 		t.Fatal("structure must not depend on the epoch")
 	}
@@ -24,7 +24,7 @@ func TestDeterministicStructure(t *testing.T) {
 }
 
 func TestSyntheticOnly(t *testing.T) {
-	d := Generate(1, 2000, 1, time.Now())
+	d := Generate(1, 2000, 0, 1, time.Now())
 	for _, dev := range d.Devices {
 		if !strings.HasPrefix(dev.ManagementIPAddress, "10.0.") {
 			t.Fatalf("device IP %s outside 10.0.0.0/16", dev.ManagementIPAddress)
@@ -68,5 +68,49 @@ func TestAuthAndMethods(t *testing.T) {
 	resp, _ = http.DefaultClient.Do(req)
 	if resp.StatusCode != 400 {
 		t.Fatalf("networkApplications without siteId: %d", resp.StatusCode)
+	}
+}
+
+func TestScale(t *testing.T) {
+	d := Generate(1, 1000, 40, 1, time.Now())
+	b := 0
+	for _, s := range d.Sites {
+		if s.Type == "building" {
+			b++
+		}
+	}
+	if b != 40 {
+		t.Fatalf("buildings = %d, want 40", b)
+	}
+	names := map[string]bool{}
+	for _, dev := range d.Devices {
+		if names[dev.Name] {
+			t.Fatalf("duplicate device name %s", dev.Name)
+		}
+		names[dev.Name] = true
+	}
+}
+
+func TestServicesPageLimit(t *testing.T) {
+	srv := httptest.NewServer(New(Options{Username: "u", Password: "p"}))
+	defer srv.Close()
+	req, _ := http.NewRequest(http.MethodPost, srv.URL+"/dna/system/api/v1/auth/token", nil)
+	req.SetBasicAuth("u", "p")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tok struct{ Token string }
+	_ = json.NewDecoder(resp.Body).Decode(&tok)
+	for limit, want := range map[string]int{"100": 200, "500": 400} {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/dna/data/api/v1/aaaServices?limit="+limit+"&offset=1", nil)
+		req.Header.Set("X-Auth-Token", tok.Token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != want {
+			t.Fatalf("aaaServices limit=%s: HTTP %d, want %d", limit, resp.StatusCode, want)
+		}
 	}
 }

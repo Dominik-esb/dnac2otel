@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +24,9 @@ type Options struct {
 	Password string
 	// Clients is the number of synthetic clients (default 2000).
 	Clients int
+	// Buildings is the number of buildings (default and minimum 5); more
+	// buildings simulate a large deployment.
+	Buildings int
 	// Seed makes the dataset reproducible (default 1).
 	Seed uint64
 	// TokenTTL is the lifetime of issued tokens (default 60m).
@@ -89,7 +93,7 @@ func (s *Server) dataset() *Dataset {
 	now := s.opts.Now()
 	ep := uint64(now.UnixNano() / int64(s.opts.Epoch))
 	if s.data == nil || ep != s.epoch {
-		s.data = Generate(s.opts.Seed, s.opts.Clients, ep, now)
+		s.data = Generate(s.opts.Seed, s.opts.Clients, s.opts.Buildings, ep, now)
 		s.epoch = ep
 	}
 	return s.data
@@ -207,13 +211,14 @@ var routes = map[string]handler{
 	},
 	api.PathSiteHealthSummaries: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
 		var rows []api.SiteHealthSummary
+		types := r.URL.Query()["siteType"]
 		for _, st := range d.Sites {
-			if st.Type == "global" {
+			if st.Type == "global" || (len(types) > 0 && !slices.Contains(types, st.Type)) {
 				continue
 			}
 			rows = append(rows, d.siteSummary(st))
 		}
-		page(w, r, rows, api.MaxPageSiteHealthSummaries)
+		page(w, r, rows, limitSiteHealth)
 	},
 	"/dna/data/api/v1/siteHealthSummaries/count": func(w http.ResponseWriter, _ *http.Request, d *Dataset) {
 		count(w, len(d.Sites)-1)
@@ -222,13 +227,13 @@ var routes = map[string]handler{
 		writeJSON(w, 200, map[string]any{"response": d.siteSummary(nil), "version": "1.0"})
 	},
 	api.PathNetworkDevices: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
-		page(w, r, d.Devices, api.MaxPageNetworkDevices)
+		page(w, r, d.Devices, limitDevices)
 	},
 	"/dna/data/api/v1/networkDevices/count": func(w http.ResponseWriter, _ *http.Request, d *Dataset) {
 		count(w, len(d.Devices))
 	},
 	api.PathClients: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
-		page(w, r, filterClients(d.Clients, r.URL.Query().Get("type")), api.MaxPageClients)
+		page(w, r, filterClients(d.Clients, r.URL.Query().Get("type")), limitClients)
 	},
 	api.PathClientsCount: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
 		q := r.URL.Query()
@@ -240,25 +245,25 @@ var routes = map[string]handler{
 		count(w, len(filterClients(d.Clients, q.Get("type"))))
 	},
 	api.PathInterfaces: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
-		page(w, r, d.Interfaces, api.MaxPageInterfaces)
+		page(w, r, d.Interfaces, limitInterfaces)
 	},
 	"/dna/data/api/v1/interfaces/count": func(w http.ResponseWriter, _ *http.Request, d *Dataset) {
 		count(w, len(d.Interfaces))
 	},
 	api.PathIssues: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
-		page(w, r, filterIssues(d.Issues, r), api.MaxPageIssues)
+		page(w, r, filterIssues(d.Issues, r), limitIssues)
 	},
 	api.PathIssuesCount: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
 		count(w, len(filterIssues(d.Issues, r)))
 	},
 	api.PathAAAServices: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
-		page(w, r, d.AAA, api.MaxPageServices)
+		page(w, r, d.AAA, limitServices)
 	},
 	api.PathDHCPServices: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
-		page(w, r, d.DHCP, api.MaxPageServices)
+		page(w, r, d.DHCP, limitServices)
 	},
 	api.PathDNSServices: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
-		page(w, r, d.DNS, api.MaxPageServices)
+		page(w, r, d.DNS, limitServices)
 	},
 	api.PathSystemHealth: func(w http.ResponseWriter, _ *http.Request, d *Dataset) {
 		ts := d.Generated.UTC().Format(time.RFC3339)
@@ -307,7 +312,7 @@ var routes = map[string]handler{
 		writeJSON(w, 200, map[string]any{"response": n, "version": "1.0"})
 	},
 	api.PathComplianceDetail: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
-		items, ok := slice(w, r, d.Compliance, api.MaxPageCompliance)
+		items, ok := slice(w, r, d.Compliance, limitCompliance)
 		if ok {
 			writeJSON(w, 200, map[string]any{"response": items, "version": "1.0"})
 		}
@@ -327,7 +332,7 @@ var routes = map[string]handler{
 	api.PathLicenseSummary: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
 		q := r.URL.Query()
 		limit, err := strconv.Atoi(q.Get("limit"))
-		if err != nil || limit < 1 || limit > api.MaxPageLicenses {
+		if err != nil || limit < 1 || limit > limitLicenses {
 			apiError(w, 400, "limit must be between 1 and 500")
 			return
 		}
@@ -344,13 +349,13 @@ var routes = map[string]handler{
 		writeJSON(w, 200, api.LicenseSummary{Response: rows})
 	},
 	api.PathFabricSiteHealth: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
-		page(w, r, d.FabricSites, api.MaxPageFabric)
+		page(w, r, d.FabricSites, limitFabric)
 	},
 	api.PathVirtualNetworkHealth: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
-		page(w, r, d.VNs, api.MaxPageFabric)
+		page(w, r, d.VNs, limitFabric)
 	},
 	api.PathTransitNetworkHealth: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
-		page(w, r, d.Transits, api.MaxPageFabric)
+		page(w, r, d.Transits, limitFabric)
 	},
 	api.PathNetworkApplications: func(w http.ResponseWriter, r *http.Request, d *Dataset) {
 		ids := r.URL.Query()["siteId"]
@@ -364,7 +369,7 @@ var routes = map[string]handler{
 				rows = append(rows, d.Applications[one]...)
 			}
 		}
-		page(w, r, rows, api.MaxPageApplications)
+		page(w, r, rows, limitApplications)
 	},
 }
 
@@ -427,6 +432,22 @@ func slice[T any](w http.ResponseWriter, r *http.Request, items []T, maxLimit in
 	}
 	return items[start:min(start+limit, len(items))], true
 }
+
+// Page limits the mock enforces. They are written out here rather than taken
+// from internal/api, so that a wrong client constant fails the tests the way
+// it fails against a real Catalyst Center (HTTP 400).
+const (
+	limitClients      = 500
+	limitDevices      = 500
+	limitInterfaces   = 1000
+	limitSiteHealth   = 20
+	limitIssues       = 25
+	limitServices     = 100 // aaa/dhcp/dnsServices: 1-100 on 2.3.7.x
+	limitCompliance   = 500
+	limitLicenses     = 500
+	limitFabric       = 100
+	limitApplications = 100
+)
 
 func page[T any](w http.ResponseWriter, r *http.Request, items []T, maxLimit int) {
 	out, ok := slice(w, r, items, maxLimit)
