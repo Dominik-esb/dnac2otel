@@ -157,7 +157,7 @@ func bargauge(title, desc, unit string, th obj, horizontal bool, ts ...target) o
 		"fieldConfig": fieldConfig(unit, th, obj{"min": 0}),
 		"options": obj{
 			"reduceOptions": obj{"calcs": []string{"lastNotNull"}, "fields": "", "values": false},
-			"orientation":   orient, "displayMode": "gradient", "showUnfilled": true, "valueMode": "color",
+			"orientation":   orient, "displayMode": "basic", "showUnfilled": true, "valueMode": "color",
 			"namePlacement": "auto", "sizing": "auto", "minVizHeight": 16, "maxVizHeight": 300,
 		},
 	}

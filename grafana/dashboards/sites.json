@@ -870,7 +870,7 @@
       },
       "id": 11,
       "options": {
-        "displayMode": "gradient",
+        "displayMode": "basic",
         "maxVizHeight": 300,
         "minVizHeight": 16,
         "namePlacement": "auto",
@@ -937,7 +937,7 @@
       },
       "id": 12,
       "options": {
-        "displayMode": "gradient",
+        "displayMode": "basic",
         "maxVizHeight": 300,
         "minVizHeight": 16,
         "namePlacement": "auto",
@@ -1004,7 +1004,7 @@
       },
       "id": 13,
       "options": {
-        "displayMode": "gradient",
+        "displayMode": "basic",
         "maxVizHeight": 300,
         "minVizHeight": 16,
         "namePlacement": "auto",

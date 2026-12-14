@@ -395,7 +395,7 @@
       },
       "id": 7,
       "options": {
-        "displayMode": "gradient",
+        "displayMode": "basic",
         "maxVizHeight": 300,
         "minVizHeight": 16,
         "namePlacement": "auto",
@@ -462,7 +462,7 @@
       },
       "id": 8,
       "options": {
-        "displayMode": "gradient",
+        "displayMode": "basic",
         "maxVizHeight": 300,
         "minVizHeight": 16,
         "namePlacement": "auto",
@@ -529,7 +529,7 @@
       },
       "id": 9,
       "options": {
-        "displayMode": "gradient",
+        "displayMode": "basic",
         "maxVizHeight": 300,
         "minVizHeight": 16,
         "namePlacement": "auto",
@@ -1067,7 +1067,7 @@
       },
       "id": 16,
       "options": {
-        "displayMode": "gradient",
+        "displayMode": "basic",
         "maxVizHeight": 300,
         "minVizHeight": 16,
         "namePlacement": "auto",
@@ -1134,7 +1134,7 @@
       },
       "id": 17,
       "options": {
-        "displayMode": "gradient",
+        "displayMode": "basic",
         "maxVizHeight": 300,
         "minVizHeight": 16,
         "namePlacement": "auto",
@@ -1201,7 +1201,7 @@
       },
       "id": 18,
       "options": {
-        "displayMode": "gradient",
+        "displayMode": "basic",
         "maxVizHeight": 300,
         "minVizHeight": 16,
         "namePlacement": "auto",

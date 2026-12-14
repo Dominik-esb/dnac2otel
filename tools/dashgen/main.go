@@ -193,7 +193,7 @@ func networkHealth() obj {
 	g.add(stat("Maintenance", "Devices in maintenance mode.", "short", thresholds(thr{"blue", nil}), qi(`sum(dnac_devices_maintenance{site=~"$site",family=~"$family"}) or vector(0)`, "")), 4, 4)
 
 	g.row("Health by category, role and family")
-	g.add(bargauge("Health score by category", "Network health score per device category.", "percent", pctHealth, true,
+	g.add(bargauge("Health score by category", "Network health score per device category (share of devices in good health). Red < 40, orange < 70, green >= 70, the 1-3 / 4-7 / 8-10 bands of Catalyst Center scaled to percent.", "percent", pctHealth, true,
 		qi(`dnac_network_health_category_score_percent`, "{{category}}")), 8, 8)
 	hb := piechart("Devices by health", "Devices by health bucket.", "short", qi(`sum by (health) (dnac_devices{`+dsel+`})`, "{{health}}"))
 	hb["fieldConfig"].(obj)["overrides"] = []obj{colorOverride("good", "green"), colorOverride("fair", "orange"), colorOverride("poor", "red"), colorOverride("no_data", "text")}
