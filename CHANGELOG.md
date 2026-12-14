@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Network Health: "Unreachable devices" is now "Device reachability"
+  (`reachabilityHealthStatus`) plus a separate "Device communication
+  state" panel. The site table counts `unreachable` and `down` as
+  unreachable.
 - Dashboards: bar gauges use the basic display mode, so a bar takes the
   colour of its own value instead of a red-to-green gradient.
 - golangci-lint is pinned: CI and `make lint` both use v2.16.0.

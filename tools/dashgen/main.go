@@ -197,9 +197,17 @@ func networkHealth() obj {
 		qi(`dnac_network_health_category_score_percent`, "{{category}}")), 8, 8)
 	hb := piechart("Devices by health", "Devices by health bucket.", "short", qi(`sum by (health) (dnac_devices{`+dsel+`})`, "{{health}}"))
 	hb["fieldConfig"].(obj)["overrides"] = []obj{colorOverride("good", "green"), colorOverride("fair", "orange"), colorOverride("poor", "red"), colorOverride("no_data", "text")}
-	g.add(hb, 8, 8)
-	g.add(bargauge("Unreachable devices", "Devices by reachability.", "short", thresholds(thr{"green", nil}), true,
-		qi(`sum by (reachability) (dnac_devices{`+dsel+`})`, "{{reachability}}")), 8, 8)
+	g.add(hb, 6, 8)
+	reachColors := []obj{colorOverride("reachable", "green"), colorOverride("up", "green"), colorOverride("ping_reachable", "orange"),
+		colorOverride("unreachable", "red"), colorOverride("down", "red"), colorOverride("unknown", "text")}
+	rp := bargauge("Device reachability", "Devices by Assurance reachability (reachabilityHealthStatus).", "short", plain, true,
+		qi(`sum by (reachability) (dnac_devices{`+dsel+`})`, "{{reachability}}"))
+	rp["fieldConfig"].(obj)["overrides"] = reachColors
+	g.add(rp, 5, 8)
+	cp := bargauge("Device communication state", "Devices by inventory communication state (communicationState): reachable over the management protocol, ping only, or not at all.", "short", plain, true,
+		qi(`sum by (communication_state) (dnac_devices_communication_state{site=~"$site",family=~"$family"})`, "{{communication_state}}"))
+	cp["fieldConfig"].(obj)["overrides"] = reachColors
+	g.add(cp, 5, 8)
 	g.add(stacked(withBars(timeseries("Devices by role and health", "", "short", q(`sum by (role, health) (dnac_devices{`+dsel+`})`, "{{role}} {{health}}")))), 12, 8)
 	g.add(bargauge("Devices by family", "", "short", plain, true, qi(`sum by (family) (dnac_devices{`+dsel+`})`, "{{family}}")), 12, 8)
 
@@ -210,7 +218,7 @@ func networkHealth() obj {
 		qt(`sum by (site) (dnac_devices{`+dsel+`})`),
 		qt(`sum by (site) (dnac_devices{`+dsel+`,health="good"})`),
 		qt(`sum by (site) (dnac_devices{`+dsel+`,health="poor"}) or 0 * sum by (site) (dnac_devices{`+dsel+`})`),
-		qt(`sum by (site) (dnac_devices{`+dsel+`,reachability="unreachable"}) or 0 * sum by (site) (dnac_devices{`+dsel+`})`),
+		qt(`sum by (site) (dnac_devices{`+dsel+`,reachability=~"unreachable|down"}) or 0 * sum by (site) (dnac_devices{`+dsel+`})`),
 		qt(`sum by (site) (dnac_devices_maintenance{site=~"$site",family=~"$family"}) or 0 * sum by (site) (dnac_devices{`+dsel+`})`),
 		qt(`100 * sum by (site) (dnac_devices{`+dsel+`,health="good"}) / sum by (site) (dnac_devices{`+dsel+`,health!="no_data"})`))
 	colorCells(t, "Good %", pctHealth)

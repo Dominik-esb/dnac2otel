@@ -655,7 +655,7 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 8,
+        "w": 6,
         "x": 8,
         "y": 6
       },
@@ -701,7 +701,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Devices by reachability.",
+      "description": "Devices by Assurance reachability (reachabilityHealthStatus).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -712,19 +712,110 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "blue",
                 "value": null
               }
             ]
           },
           "unit": "short"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "reachable"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "up"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ping_reachable"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unreachable"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "down"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "text",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
-        "w": 8,
-        "x": 16,
+        "w": 5,
+        "x": 14,
         "y": 6
       },
       "id": 12,
@@ -760,7 +851,165 @@
           "refId": "A"
         }
       ],
-      "title": "Unreachable devices",
+      "title": "Device reachability",
+      "type": "bargauge"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "description": "Devices by inventory communication state (communicationState): reachable over the management protocol, ping only, or not at all.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "reachable"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "up"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "green",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ping_reachable"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "orange",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unreachable"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "down"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "red",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unknown"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "fixedColor": "text",
+                  "mode": "fixed"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 5,
+        "x": 19,
+        "y": 6
+      },
+      "id": 13,
+      "options": {
+        "displayMode": "basic",
+        "maxVizHeight": 300,
+        "minVizHeight": 16,
+        "namePlacement": "auto",
+        "orientation": "horizontal",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showUnfilled": true,
+        "sizing": "auto",
+        "valueMode": "color"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (communication_state) (dnac_devices_communication_state{site=~\"$site\",family=~\"$family\"})",
+          "format": "time_series",
+          "instant": true,
+          "legendFormat": "{{communication_state}}",
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Device communication state",
       "type": "bargauge"
     },
     {
@@ -804,7 +1053,7 @@
         "x": 0,
         "y": 14
       },
-      "id": 13,
+      "id": 14,
       "options": {
         "legend": {
           "displayMode": "list",
@@ -865,7 +1114,7 @@
         "x": 12,
         "y": 14
       },
-      "id": 14,
+      "id": 15,
       "options": {
         "displayMode": "basic",
         "maxVizHeight": 300,
@@ -909,7 +1158,7 @@
         "x": 0,
         "y": 22
       },
-      "id": 15,
+      "id": 16,
       "panels": [],
       "title": "Sites",
       "type": "row"
@@ -985,7 +1234,7 @@
         "x": 0,
         "y": 23
       },
-      "id": 16,
+      "id": 17,
       "options": {
         "cellHeight": "sm",
         "footer": {
@@ -1039,7 +1288,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (site) (dnac_devices{site=~\"$site\",family=~\"$family\",role=~\"$role\",reachability=\"unreachable\"}) or 0 * sum by (site) (dnac_devices{site=~\"$site\",family=~\"$family\",role=~\"$role\"})",
+          "expr": "sum by (site) (dnac_devices{site=~\"$site\",family=~\"$family\",role=~\"$role\",reachability=~\"unreachable|down\"}) or 0 * sum by (site) (dnac_devices{site=~\"$site\",family=~\"$family\",role=~\"$role\"})",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -1107,7 +1356,7 @@
         "x": 0,
         "y": 31
       },
-      "id": 17,
+      "id": 18,
       "panels": [],
       "title": "Wireless RF (access point radios)",
       "type": "row"
@@ -1142,7 +1391,7 @@
         "x": 0,
         "y": 32
       },
-      "id": 18,
+      "id": 19,
       "options": {
         "colorMode": "background",
         "graphMode": "area",
@@ -1282,7 +1531,7 @@
         "x": 4,
         "y": 32
       },
-      "id": 19,
+      "id": 20,
       "options": {
         "displayMode": "basic",
         "maxVizHeight": 300,
@@ -1432,7 +1681,7 @@
         "x": 11,
         "y": 32
       },
-      "id": 20,
+      "id": 21,
       "options": {
         "displayMode": "basic",
         "maxVizHeight": 300,
@@ -1582,7 +1831,7 @@
         "x": 17,
         "y": 32
       },
-      "id": 21,
+      "id": 22,
       "options": {
         "displayMode": "basic",
         "maxVizHeight": 300,
@@ -1666,7 +1915,7 @@
         "x": 0,
         "y": 40
       },
-      "id": 22,
+      "id": 23,
       "options": {
         "cellHeight": "sm",
         "footer": {
@@ -1775,7 +2024,7 @@
         "x": 0,
         "y": 48
       },
-      "id": 23,
+      "id": 24,
       "panels": [],
       "title": "Trends",
       "type": "row"
@@ -1817,7 +2066,7 @@
         "x": 0,
         "y": 49
       },
-      "id": 24,
+      "id": 25,
       "options": {
         "legend": {
           "displayMode": "list",
@@ -1897,7 +2146,7 @@
         "x": 12,
         "y": 49
       },
-      "id": 25,
+      "id": 26,
       "options": {
         "legend": {
           "displayMode": "list",
