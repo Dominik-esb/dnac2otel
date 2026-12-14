@@ -9,7 +9,9 @@ package clients
 import (
 	"context"
 	"math"
+	"strconv"
 	"strings"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 
@@ -45,20 +47,21 @@ const (
 	MLinkError        = "dnac_clients_link_error_percent"
 	MTruncated        = "dnac_clients_list_truncated"
 	MListed           = "dnac_clients_listed"
+	MWindow           = "dnac_clients_window_seconds"
 	unitClients       = "{client}"
-	descClients       = "Clients by site, type, band, SSID and connection status (from the client list)."
-	descHealth        = "Distribution of client overall health scores (buckets: no data <=0, poor 1-3, fair 4-7, good 8-10)."
-	descRSSI          = "Distribution of wireless client RSSI (Catalyst Center UI buckets)."
-	descSNR           = "Distribution of wireless client SNR (Catalyst Center UI buckets)."
-	descOnboarding    = "Distribution of client onboarding time (association to IP address) for clients that onboarded."
-	descOnboardFail   = "Clients whose onboarding failed, by site, type, SSID and failure stage."
+	descClients       = "Clients seen in the collector window (--collector.clients.window) by site, type, band, SSID and connection status (connected, connecting, disconnected)."
+	descHealth        = "Distribution of client overall health scores, clients with a score only (buckets: no data <=0, poor 1-3, fair 4-7, good 8-10)."
+	descRSSI          = "Distribution of RSSI of connected wireless clients (Catalyst Center UI buckets)."
+	descSNR           = "Distribution of SNR of connected wireless clients (Catalyst Center UI buckets)."
+	descOnboarding    = "Distribution of onboarding time (association to IP address) of connected clients."
+	descOnboardFail   = "Clients in the window that are not connected and report a failure reason, by site, type, SSID and failure stage."
 	descStep          = "Distribution of onboarding step durations (association, authentication, DHCP) by client type."
 	descRoamAttempts  = "Sum of roaming attempts reported for current wireless clients, per site."
 	descRoamSuccess   = "Sum of successful roams reported for current wireless clients, per site."
 	descRoamFailed    = "Sum of failed roams reported for current wireless clients, per site."
 	descRoamDuration  = "Distribution of the maximum roaming duration per wireless client, per site."
-	descFailureReason = "Clients by latest failure reason (top N, rest grouped as other)."
-	descDataRate      = "Distribution of client data rate / link speed."
+	descFailureReason = "Failed clients by latest failure reason (top N, rest grouped as other)."
+	descDataRate      = "Distribution of data rate / link speed of connected clients."
 	descUsage         = "Client traffic (usage bytes) summed over current clients."
 	descLinkError     = "Distribution of the client link error percentage (max of rx and tx), per site and type."
 )
@@ -81,9 +84,12 @@ var (
 var noReason = map[string]bool{"": true, "n/a": true, "na": true, "none": true, "null": true, "-": true, "unknown": true}
 
 // Stage returns the onboarding stage a client failed in, or "" if the client
-// shows no onboarding failure.
+// did not fail onboarding. Only clients that are not connected can have
+// failed; the stage comes from the stage-specific reason field that is set,
+// else from the wording of latestFailureReason. A disconnected client
+// without any reason simply left (it is inactive, not failed).
 func Stage(o *api.ClientOnboarding, connected bool) string {
-	if o == nil {
+	if o == nil || connected {
 		return ""
 	}
 	switch {
@@ -95,9 +101,6 @@ func Stage(o *api.ClientOnboarding, connected bool) string {
 		return "dhcp"
 	case !noReason[strings.ToLower(collector.Deref(o.OtherFailureReason))]:
 		return "other"
-	}
-	if connected {
-		return ""
 	}
 	r := strings.ToLower(collector.Deref(o.LatestFailureReason))
 	switch {
@@ -115,6 +118,8 @@ func Stage(o *api.ClientOnboarding, connected bool) string {
 	}
 }
 
+func isConnected(c api.Client) bool { return strings.EqualFold(c.ConnectionStatus, "connected") }
+
 func ms(p *float64) (float64, bool) {
 	v, ok := collector.V(p)
 	if !ok || v < 0 {
@@ -126,10 +131,19 @@ func ms(p *float64) (float64, bool) {
 // Collect implements collector.Collector.
 func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Snapshot) error {
 	cfg := env.Config
-	// Reported counts (type filter works on 2.3.7.x; other filters do not).
+	// Without startTime/endTime the API returns every client seen in the
+	// last 24 hours, mostly long gone. Always ask for the window.
+	now := time.Now()
+	window := map[string][]string{
+		"startTime": {strconv.FormatInt(now.Add(-cfg.ClientsWindow).UnixMilli(), 10)},
+		"endTime":   {strconv.FormatInt(now.UnixMilli(), 10)},
+	}
+	s.Set(MWindow, "Time window of the client list (--collector.clients.window).", "s", cfg.ClientsWindow.Seconds())
+	// Reported counts (the type filter works on 2.3.7.x; connectionStatus and
+	// other filters are ignored by clients/count).
 	for _, t := range []struct{ label, q string }{{"all", ""}, {"wired", "Wired"}, {"wireless", "Wireless"}} {
 		var cr client.CountResponse
-		q := map[string][]string{}
+		q := map[string][]string{"startTime": window["startTime"], "endTime": window["endTime"]}
 		if t.q != "" {
 			q["type"] = []string{t.q}
 		}
@@ -137,10 +151,10 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 			env.Soft(api.PathClientsCount, err)
 			continue
 		}
-		s.Set(MAPICount, "Client count reported by the clients/count endpoint, by type.", unitClients, float64(cr.Response.Count), attribute.String("type", t.label))
+		s.Set(MAPICount, "Client count reported by the clients/count endpoint for the window, by type.", unitClients, float64(cr.Response.Count), attribute.String("type", t.label))
 	}
 
-	res, err := client.GetAllPages[api.Client](ctx, env.Client, api.PathClients, nil, client.PageOptions{
+	res, err := client.GetAllPages[api.Client](ctx, env.Client, api.PathClients, window, client.PageOptions{
 		PageSize: api.MaxPageClients, Concurrency: env.Concurrency, MaxPages: cfg.ClientsMaxPages,
 	})
 	if err != nil {
@@ -160,7 +174,7 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 		if c.Connection != nil && c.Connection.SSID != "" {
 			ssidCount[c.Connection.SSID]++
 		}
-		if c.Onboarding != nil {
+		if Stage(c.Onboarding, isConnected(c)) != "" {
 			if r := strings.TrimSpace(collector.Deref(c.Onboarding.LatestFailureReason)); !noReason[strings.ToLower(r)] {
 				reasonCount[r]++
 			}
@@ -207,18 +221,18 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 			out := make([]attribute.KeyValue, 0, len(base)+len(kv))
 			return append(append(out, base...), kv...)
 		}
-		connected := strings.EqualFold(c.ConnectionStatus, "CONNECTED")
+		connected := isConnected(c)
 		s.Add(MClients, descClients, unitClients, 1, with(counted, attribute.String("status", collector.Label(c.ConnectionStatus)))...)
 
-		score := 0.0 // no data
+		// Nulls are skipped everywhere: a missing value is not a zero.
 		if c.Health != nil {
 			if v, ok := collector.V(c.Health.OverallScore); ok {
-				score = v
+				s.Observe(MHealth, descHealth, "{score}", HealthBounds, v, attrs...)
 			}
 		}
-		s.Observe(MHealth, descHealth, "{score}", HealthBounds, score, attrs...)
 
-		if cn := c.Connection; cn != nil {
+		// Radio and speed distributions describe connected clients only.
+		if cn := c.Connection; cn != nil && connected {
 			if wireless {
 				if v, ok := collector.V(cn.RSSI); ok && v < 0 {
 					s.Observe(MRSSI, descRSSI, "{dBm}", RSSIBounds, v, attrs...)
@@ -233,31 +247,36 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 		}
 
 		if o := c.Onboarding; o != nil {
-			stage := Stage(o, connected)
-			if stage != "" {
+			if stage := Stage(o, connected); stage != "" {
 				s.Add(MOnboardFail, descOnboardFail, unitClients, 1, with(failed, attribute.String("stage", stage))...)
-			} else if v, ok := ms(o.AvgRunDuration); ok && v > 0 {
-				s.Observe(MOnboarding, descOnboarding, "s", OnboardingBounds, v, attrs...)
+				r := strings.TrimSpace(collector.Deref(o.LatestFailureReason))
+				if noReason[strings.ToLower(r)] {
+					r = "unspecified (" + stage + ")"
+				}
+				s.Add(MFailureReason, descFailureReason, unitClients, 1,
+					attribute.String("reason", reasonOf(r)), attribute.String("type", typ))
 			}
-			for step, p := range map[string]*float64{"association": o.AvgAssocDuration, "authentication": o.AvgAuthDuration, "dhcp": o.AvgDhcpDuration} {
-				if v, ok := ms(p); ok && v > 0 {
-					s.Observe(MStepDuration, descStep, "s", StepBounds, v, attribute.String("type", typ), attribute.String("step", step))
+			if connected {
+				if v, ok := ms(o.AvgRunDuration); ok && v > 0 {
+					s.Observe(MOnboarding, descOnboarding, "s", OnboardingBounds, v, attrs...)
+				}
+				for step, p := range map[string]*float64{"association": o.AvgAssocDuration, "authentication": o.AvgAuthDuration, "dhcp": o.AvgDhcpDuration} {
+					if v, ok := ms(p); ok && v > 0 {
+						s.Observe(MStepDuration, descStep, "s", StepBounds, v, attribute.String("type", typ), attribute.String("step", step))
+					}
 				}
 			}
 			if wireless {
-				att, _ := collector.V(o.TotalRoamingAttempts)
-				suc, _ := collector.V(o.SuccessfulRoamingCount)
-				fail, _ := collector.V(o.FailedRoamingCount)
-				s.Add(MRoamAttempts, descRoamAttempts, "{roam}", att, site)
-				s.Add(MRoamSuccess, descRoamSuccess, "{roam}", suc, site)
-				s.Add(MRoamFailed, descRoamFailed, "{roam}", fail, site)
-				if v, ok := ms(o.MaxRoamingDuration); ok && v > 0 && att > 0 {
-					s.Observe(MRoamDuration, descRoamDuration, "s", RoamBounds, v, site)
+				if att, ok := collector.V(o.TotalRoamingAttempts); ok {
+					suc, _ := collector.V(o.SuccessfulRoamingCount)
+					fail, _ := collector.V(o.FailedRoamingCount)
+					s.Add(MRoamAttempts, descRoamAttempts, "{roam}", att, site)
+					s.Add(MRoamSuccess, descRoamSuccess, "{roam}", suc, site)
+					s.Add(MRoamFailed, descRoamFailed, "{roam}", fail, site)
+					if v, ok := ms(o.MaxRoamingDuration); ok && v > 0 && att > 0 {
+						s.Observe(MRoamDuration, descRoamDuration, "s", RoamBounds, v, site)
+					}
 				}
-			}
-			if r := strings.TrimSpace(collector.Deref(o.LatestFailureReason)); !noReason[strings.ToLower(r)] {
-				s.Add(MFailureReason, descFailureReason, unitClients, 1,
-					attribute.String("reason", reasonOf(r)), attribute.String("type", typ))
 			}
 		}
 		if t := c.Traffic; t != nil {

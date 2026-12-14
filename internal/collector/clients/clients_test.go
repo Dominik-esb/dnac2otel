@@ -3,6 +3,7 @@ package clients_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 
@@ -16,11 +17,54 @@ func TestClientsAggregation(t *testing.T) {
 	h := collectortest.New(t, mock.Options{Clients: 2000}, nil)
 	s := h.Run(t, clients.Collector{})
 	d := h.Mock.Dataset()
-	if got := s.Sum(clients.MClients); int(got) != len(d.Clients) {
-		t.Fatalf("clients %v, want %d", got, len(d.Clients))
+	nowMs := time.Now().UnixMilli()
+
+	// The mock returns the 24-hour population without a window; the
+	// collector must only see the clients of the last 10 minutes.
+	minIn, maxIn := 0, 0 // definitely inside / possibly inside (boundary)
+	connected, wirelessRSSI, failed, scored, onboarded := 0, 0, 0, 0, 0
+	for _, c := range d.Clients {
+		age := nowMs - c.LastUpdatedTime
+		if age < 9*60_000 {
+			minIn++
+		}
+		if age <= 11*60_000 {
+			maxIn++
+		}
+		conn := c.ConnectionStatus == "connected"
+		if conn {
+			connected++
+			if c.Type == "Wireless" && c.Connection.RSSI != nil && *c.Connection.RSSI < 0 {
+				wirelessRSSI++
+			}
+			if c.Onboarding.AvgRunDuration != nil && *c.Onboarding.AvgRunDuration > 0 {
+				onboarded++
+			}
+		}
+		if clients.Stage(c.Onboarding, conn) != "" {
+			failed++
+		}
+		if c.Health != nil && c.Health.OverallScore != nil {
+			scored++
+		}
 	}
-	if v, _ := s.Value(clients.MAPICount, attribute.String("type", "all")); int(v) != len(d.Clients) {
-		t.Fatalf("reported count %v", v)
+	got := int(s.Sum(clients.MClients))
+	if got < minIn || got > maxIn || maxIn > len(d.Clients)/2 {
+		t.Fatalf("clients %d, want between %d and %d of %d (24 h population)", got, minIn, maxIn, len(d.Clients))
+	}
+	if v, _ := s.Value(clients.MAPICount, attribute.String("type", "all")); int(v) < minIn || int(v) > maxIn {
+		t.Fatalf("reported count %v, want the window count", v)
+	}
+	if v, _ := s.Value(clients.MWindow); v != 600 {
+		t.Fatalf("window %v", v)
+	}
+	if c := s.Sum(clients.MClients, attribute.String("status", "connected")); int(c) != connected {
+		t.Fatalf("connected %v, want %d", c, connected)
+	}
+	for _, st := range []string{"connecting", "disconnected"} {
+		if s.Sum(clients.MClients, attribute.String("status", st)) == 0 {
+			t.Errorf("no %s clients", st)
+		}
 	}
 	// Site depth 3: no building or floor names in labels.
 	for _, set := range s.Points(clients.MClients) {
@@ -32,40 +76,44 @@ func TestClientsAggregation(t *testing.T) {
 			t.Fatal("per-client label found")
 		}
 	}
-	wireless, failed := 0, 0
-	for _, c := range d.Clients {
-		if c.Type == "Wireless" {
-			wireless++
-		}
-		if clients.Stage(c.Onboarding, c.ConnectionStatus == "CONNECTED") != "" {
-			failed++
-		}
-	}
-	if got := s.Sum(clients.MRSSI); int(got) != wireless {
-		t.Fatalf("RSSI observations %v, want %d", got, wireless)
+	if got := s.Sum(clients.MRSSI); int(got) != wirelessRSSI {
+		t.Fatalf("RSSI observations %v, want %d (connected wireless with RSSI)", got, wirelessRSSI)
 	}
 	if got := s.Sum(clients.MOnboardFail); int(got) != failed || failed == 0 {
 		t.Fatalf("onboarding failures %v, want %d", got, failed)
 	}
-	if got := s.Sum(clients.MOnboarding) + s.Sum(clients.MOnboardFail); int(got) != len(d.Clients) {
-		t.Fatalf("onboarded + failed = %v, want %d", got, len(d.Clients))
+	if got := s.Sum(clients.MOnboarding); int(got) != onboarded {
+		t.Fatalf("onboarding observations %v, want %d", got, onboarded)
 	}
 	for _, st := range []string{"association", "authentication", "dhcp", "other"} {
 		if s.Sum(clients.MOnboardFail, attribute.String("stage", st)) == 0 {
 			t.Errorf("no failures in stage %s", st)
 		}
 	}
-	if s.Sum(clients.MHealth) != float64(len(d.Clients)) {
-		t.Fatal("overall health histogram does not cover every client")
+	if got := s.Sum(clients.MHealth); int(got) != scored {
+		t.Fatalf("health observations %v, want %d (null scores must be skipped)", got, scored)
 	}
 	if s.Sum(clients.MRoamAttempts) == 0 || s.Sum(clients.MRoamFailed) == 0 {
 		t.Fatal("roaming sums missing")
 	}
-	if s.Sum(clients.MFailureReason) == 0 {
-		t.Fatal("failure reasons missing")
+	if got := s.Sum(clients.MFailureReason); int(got) != failed {
+		t.Fatalf("failure reasons %v, want %d", got, failed)
 	}
 	if v, _ := s.Value(clients.MTruncated); v != 0 {
 		t.Fatal("unexpected truncation")
+	}
+}
+
+func TestStageOnlyForClientsThatAreNotConnected(t *testing.T) {
+	r := "Client failed EAP authentication"
+	if got := clients.Stage(&api.ClientOnboarding{AAAFailureReason: &r}, true); got != "" {
+		t.Fatalf("connected client counted as failed (%s)", got)
+	}
+	if got := clients.Stage(&api.ClientOnboarding{AAAFailureReason: &r}, false); got != "authentication" {
+		t.Fatalf("stage %q", got)
+	}
+	if got := clients.Stage(&api.ClientOnboarding{}, false); got != "" {
+		t.Fatalf("disconnected client without a reason counted as failed (%s)", got)
 	}
 }
 
@@ -99,7 +147,8 @@ func TestClientsBoundedLabels(t *testing.T) {
 }
 
 func TestClientsSSIDOptOutAndTruncation(t *testing.T) {
-	h := collectortest.New(t, mock.Options{Clients: 700}, map[string]string{
+	// About a third of the 24-hour population is in the window: > 500.
+	h := collectortest.New(t, mock.Options{Clients: 2500}, map[string]string{
 		"DNAC2OTEL_COLLECTOR_CLIENTS_SSID":      "false",
 		"DNAC2OTEL_COLLECTOR_CLIENTS_MAX_PAGES": "1",
 	})
@@ -126,7 +175,8 @@ func TestStage(t *testing.T) {
 	}{
 		{nil, false, ""},
 		{&api.ClientOnboarding{}, false, ""},
-		{&api.ClientOnboarding{AssocFailureReason: str("x")}, true, "association"},
+		{&api.ClientOnboarding{AssocFailureReason: str("x")}, true, ""},
+		{&api.ClientOnboarding{AssocFailureReason: str("x")}, false, "association"},
 		{&api.ClientOnboarding{AAAFailureReason: str("x")}, false, "authentication"},
 		{&api.ClientOnboarding{DHCPFailureReason: str("x")}, false, "dhcp"},
 		{&api.ClientOnboarding{OtherFailureReason: str("x")}, false, "other"},

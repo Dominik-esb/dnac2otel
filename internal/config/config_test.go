@@ -54,6 +54,9 @@ func TestDefaults(t *testing.T) {
 	if c.Collectors["site_health"].Interval != 10*time.Minute || c.DevicesSiteDepth != 3 {
 		t.Fatal("site_health interval or devices depth default")
 	}
+	if c.ClientsWindow != 10*time.Minute || c.SiteHealthMaxDepth != 3 {
+		t.Fatalf("clients window %v, site_health max depth %d", c.ClientsWindow, c.SiteHealthMaxDepth)
+	}
 	if c.OTLPCompression != "gzip" || c.OTLPMaxBatch != 2000 {
 		t.Fatalf("otlp defaults %q %d", c.OTLPCompression, c.OTLPMaxBatch)
 	}

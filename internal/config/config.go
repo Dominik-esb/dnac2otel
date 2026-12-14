@@ -82,6 +82,9 @@ type Config struct {
 	DevicesPerDevice      bool
 	DevicesSiteDepth      int
 	SiteHealthDeviceRoles bool
+	SiteHealthMaxDepth    int
+	// ClientsWindow is the startTime/endTime window of client list queries.
+	ClientsWindow         time.Duration
 	SiteHealthSiteTypes   []string
 	ClientsSiteDepth      int
 	ClientsSSID           bool
@@ -161,6 +164,8 @@ func Parse(args []string, getenv func(string) string) (*Config, error) {
 	fs.IntVar(&c.DevicesSiteDepth, "collector.devices.site-depth", 3, "site hierarchy depth used to aggregate devices and AP radios (3 = Global/Region/Country, 4 = building)")
 	fs.BoolVar(&c.SiteHealthDeviceRoles, "collector.site_health.device-roles", false, "export site device counts and health per device role (9 roles; multiplies series per site)")
 	fs.Var(stringList{&c.SiteHealthSiteTypes}, "collector.site_health.site-types", "site types requested and exported by site_health (comma list of area,building,floor; buildings and floors multiply series)")
+	fs.IntVar(&c.SiteHealthMaxDepth, "collector.site_health.max-depth", 3, "export only area sites at most this deep in the hierarchy (3 = Global/Region/Country; 0 = unlimited); buildings and floors are not affected")
+	fs.DurationVar(&c.ClientsWindow, "collector.clients.window", 10*time.Minute, "clients seen in this window before now are listed (startTime/endTime); without a window the API returns the last 24 hours")
 	fs.IntVar(&c.ClientsSiteDepth, "collector.clients.site-depth", 3, "site hierarchy depth used to aggregate clients (3 = Global/Region/Country)")
 	fs.BoolVar(&c.ClientsSSID, "collector.clients.ssid", true, "add the ssid label to client metrics")
 	fs.IntVar(&c.ClientsMaxSSIDs, "collector.clients.max-ssids", 20, "keep the N largest SSIDs, group the rest as \"other\"")
@@ -249,6 +254,12 @@ func (c *Config) validate() error {
 		if cc.Timeout <= 0 {
 			cc.Timeout = cc.Interval * 9 / 10
 		}
+	}
+	if c.SiteHealthMaxDepth < 0 {
+		errs = append(errs, errors.New("--collector.site_health.max-depth must not be negative"))
+	}
+	if c.ClientsWindow < time.Minute || c.ClientsWindow > 24*time.Hour {
+		errs = append(errs, errors.New("--collector.clients.window must be between 1m and 24h"))
 	}
 	if c.ClientsSiteDepth < 1 || c.DevicesSiteDepth < 1 || c.InterfacesSiteDepth < 1 || c.IssuesSiteDepth < 1 {
 		errs = append(errs, errors.New("site depth flags must be at least 1"))

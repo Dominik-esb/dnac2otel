@@ -16,7 +16,14 @@ func TestClientHealth(t *testing.T) {
 	all, _ := s.Value("dnac_client_health_clients", attribute.String("type", "all"))
 	wired, _ := s.Value("dnac_client_health_clients", attribute.String("type", "wired"))
 	wl, _ := s.Value("dnac_client_health_clients", attribute.String("type", "wireless"))
-	if all != 300 || wired+wl != all {
+	// The client-health API counts connected clients, not the 24-hour list.
+	connected := 0
+	for _, c := range h.Mock.Dataset().Clients {
+		if c.ConnectionStatus == "connected" {
+			connected++
+		}
+	}
+	if int(all) != connected || connected == 0 || wired+wl != all {
 		t.Fatalf("all=%v wired=%v wireless=%v", all, wired, wl)
 	}
 	if got := s.Sum("dnac_client_health_category_clients"); got != all {
