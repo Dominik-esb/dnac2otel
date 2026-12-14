@@ -24,6 +24,9 @@ services:
     ports:
       - "${GRAFANA_PORT:-3000}:3000"
       - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+      # OTLP for an exporter running outside Compose (go run / binary).
+      - "127.0.0.1:${OTLP_GRPC_PORT:-4317}:4317"
+      - "127.0.0.1:${OTLP_HTTP_PORT:-4318}:4318"
     volumes:
       - ../../grafana/dashboards:/otel-lgtm/dnac2otel-dashboards:ro
       - ./grafana-dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/dnac2otel.yaml:ro
