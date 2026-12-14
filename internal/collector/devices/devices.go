@@ -25,6 +25,7 @@ func (Collector) Name() string { return "devices" }
 const (
 	MDevices      = "dnac_devices"
 	MMaintenance  = "dnac_devices_maintenance"
+	MCommState    = "dnac_devices_communication_state"
 	MHealth       = "dnac_devices_health_score"
 	MCPU          = "dnac_devices_cpu_utilization_percent"
 	MMemory       = "dnac_devices_memory_utilization_percent"
@@ -72,8 +73,12 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 		bucket := collector.HealthBucket(score)
 		reach := collector.Label(d.ReachabilityHealthStatus)
 		siteA, famA, roleA := attribute.String("site", site), attribute.String("family", family), attribute.String("role", role)
-		s.Add(MDevices, "Network devices by site, family, role, reachability and health bucket (poor 1-3, fair 4-7, good 8-10).", "{device}", 1,
+		s.Add(MDevices, "Network devices by site, family, role, reachability (Assurance reachabilityHealthStatus) and health bucket (poor 1-3, fair 4-7, good 8-10).", "{device}", 1,
 			siteA, famA, roleA, attribute.String("reachability", reach), attribute.String("health", bucket))
+		// communicationState is a separate field (how the controller reaches
+		// the device: management protocol, ping only, or not at all).
+		s.Add(MCommState, "Network devices by site, family and communication state (inventory communicationState, e.g. reachable, ping_reachable, unreachable).", "{device}", 1,
+			siteA, famA, attribute.String("communication_state", collector.Label(d.CommunicationState)))
 		// Only sites with devices in maintenance get a series.
 		if d.MaintenanceModeEnabled {
 			s.Add(MMaintenance, "Network devices in maintenance mode (only sites and families with at least one).", "{device}", 1, siteA, famA)
@@ -122,10 +127,10 @@ func perDevice(s *snapshot.Snapshot, d api.NetworkDevice, family, role, site str
 		attribute.String("role", role), attribute.String("site", site),
 	}
 	reach := 0.0
-	if strings.EqualFold(d.ReachabilityHealthStatus, "reachable") {
+	if r := strings.ToLower(d.ReachabilityHealthStatus); r == "reachable" || r == "up" {
 		reach = 1
 	}
-	s.Set(MDevReach, "1 if the device is reachable.", "", reach, base...)
+	s.Set(MDevReach, "1 if the device is reachable (reachabilityHealthStatus reachable or up).", "", reach, base...)
 	if d.UpTime != nil {
 		s.Set(MDevUptime, "Device uptime.", "s", float64(*d.UpTime), base...)
 	}

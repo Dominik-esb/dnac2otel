@@ -183,9 +183,17 @@ func Generate(seed uint64, clients, nBuildings int, epoch uint64, now time.Time)
 				}
 				up := (nowMs - dev.LastBootTime) / 1000
 				dev.UpTime = i64(up)
-				if rs.Float64() < 0.03 {
+				// Two separate fields: reachabilityHealthStatus (Assurance)
+				// and communicationState (inventory: SNMP/NETCONF or ping).
+				switch r := rs.Float64(); {
+				case r < 0.03:
 					dev.ReachabilityHealthStatus = "Unreachable"
 					dev.CommunicationState = "UNREACHABLE"
+				case r < 0.04:
+					dev.CommunicationState = "PING_REACHABLE"
+				case r < 0.045:
+					dev.ReachabilityHealthStatus = "Unknown"
+					dev.CommunicationState = "UNKNOWN"
 				}
 				hs := healthScore(rv)
 				if dev.ReachabilityHealthStatus == "Unreachable" {

@@ -53,10 +53,11 @@
 | `dnac_device_cpu_utilization_percent` | gauge | % | `device`, `family`, `role`, `site` | Device CPU utilisation. |
 | `dnac_device_health_score` | gauge | {score} | `device`, `family`, `role`, `site` | Device health score (1-10). |
 | `dnac_device_memory_utilization_percent` | gauge | % | `device`, `family`, `role`, `site` | Device memory utilisation. |
-| `dnac_device_reachable` | gauge | - | `device`, `family`, `role`, `site` | 1 if the device is reachable. |
+| `dnac_device_reachable` | gauge | - | `device`, `family`, `role`, `site` | 1 if the device is reachable (reachabilityHealthStatus reachable or up). |
 | `dnac_device_temperature_celsius` | gauge | Cel | `device`, `family`, `role`, `site`, `stat` | Device temperature. |
 | `dnac_device_uptime_seconds` | gauge | s | `device`, `family`, `role`, `site` | Device uptime. |
-| `dnac_devices` | gauge | {device} | `family`, `health`, `reachability`, `role`, `site` | Network devices by site, family, role, reachability and health bucket (poor 1-3, fair 4-7, good 8-10). |
+| `dnac_devices` | gauge | {device} | `family`, `health`, `reachability`, `role`, `site` | Network devices by site, family, role, reachability (Assurance reachabilityHealthStatus) and health bucket (poor 1-3, fair 4-7, good 8-10). |
+| `dnac_devices_communication_state` | gauge | {device} | `communication_state`, `family`, `site` | Network devices by site, family and communication state (inventory communicationState, e.g. reachable, ping_reachable, unreachable). |
 | `dnac_devices_cpu_utilization_percent` | histogram | % | `family` | Distribution of device CPU utilisation by family. |
 | `dnac_devices_health_score` | histogram | {score} | `family` | Distribution of device health scores by family. |
 | `dnac_devices_maintenance` | gauge | {device} | `family`, `site` | Network devices in maintenance mode (only sites and families with at least one). |

@@ -30,8 +30,11 @@ All notable changes to this project are documented here. The format follows
   `startTime`/`endTime`, uses lowercase statuses and nulls for old clients,
   and ignores filters the real API ignores.
 
-### Added (round 3)
+### Added
 
+- `dnac_devices_communication_state` (site, family, communication_state)
+  from the inventory `communicationState` field. `dnac_devices{reachability}`
+  stays the Assurance `reachabilityHealthStatus`.
 - `--collector.site_health.max-depth` (default 3): area sites deeper than
   this are not exported, for deployments that model zones or rooms as
   nested areas.

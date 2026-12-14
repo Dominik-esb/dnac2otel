@@ -1,6 +1,7 @@
 package devices_test
 
 import (
+	"strings"
 	"testing"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -68,5 +69,35 @@ func TestDevicesPerDevice(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("device %s not exported", name)
+	}
+}
+
+func TestDevicesReachabilityAndCommunicationState(t *testing.T) {
+	h := collectortest.New(t, mock.Options{Clients: 10, Buildings: 40}, nil)
+	s := h.Run(t, devices.Collector{})
+	d := h.Mock.Dataset()
+	reach, comm := map[string]int{}, map[string]int{}
+	for _, dev := range d.Devices {
+		reach[strings.ToLower(dev.ReachabilityHealthStatus)]++
+		comm[strings.ToLower(dev.CommunicationState)]++
+	}
+	for v, n := range reach {
+		if got := s.Sum(devices.MDevices, attribute.String("reachability", v)); int(got) != n {
+			t.Errorf("reachability %s: %v, want %d", v, got, n)
+		}
+	}
+	for v, n := range comm {
+		if got := s.Sum(devices.MCommState, attribute.String("communication_state", v)); int(got) != n {
+			t.Errorf("communication_state %s: %v, want %d", v, got, n)
+		}
+	}
+	if comm["ping_reachable"] == 0 || reach["unknown"] == 0 {
+		t.Fatalf("mock lacks ping_reachable or unknown devices: %v %v", reach, comm)
+	}
+	// The two fields stay apart: no communication values in reachability.
+	for _, set := range s.Points(devices.MDevices) {
+		if v, _ := set.Value("reachability"); v.AsString() == "ping_reachable" {
+			t.Fatal("communicationState value in the reachability label")
+		}
 	}
 }

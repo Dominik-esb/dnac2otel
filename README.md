@@ -223,14 +223,14 @@ with the default configuration:
 | Deployment | Depth-3 sites | Prometheus series |
 |---|---|---|
 | 5 buildings, 100 devices, 2,000 clients (the Compose mock) | 4 | about 2,000 |
-| 100 buildings, 2,000 devices, 10,000 clients | 14 | about 4,900 |
-| 200 buildings, 4,000 devices, 20,000 clients | 24 | about 7,900 |
-| 400 buildings, 8,000 devices, 40,000 clients | 44 | about 13,800 |
+| 100 buildings, 2,000 devices, 10,000 clients | 14 | about 5,000 |
+| 200 buildings, 4,000 devices, 20,000 clients | 24 | about 8,000 |
+| 400 buildings, 8,000 devices, 40,000 clients | 44 | about 14,100 |
 
 Client numbers are the 24-hour population; about a third of it falls in the
 10-minute window. The mock also has nested area sites below country level
 (zones, rooms), which `--collector.site_health.max-depth` keeps out. With
-`max-depth=0` the largest mock gives about 15,400 series, and a deployment
+`max-depth=0` the largest mock gives about 15,700 series, and a deployment
 with hundreds of nested areas gives 13 series per area.
 
 As a rule of thumb, expect about 290 series per depth-3 site plus about 850,
@@ -307,10 +307,11 @@ Generated with `make docs` from a run against the mock:
 | `dnac_device_cpu_utilization_percent` | gauge | % | `device`, `family`, `role`, `site` | Device CPU utilisation. |
 | `dnac_device_health_score` | gauge | {score} | `device`, `family`, `role`, `site` | Device health score (1-10). |
 | `dnac_device_memory_utilization_percent` | gauge | % | `device`, `family`, `role`, `site` | Device memory utilisation. |
-| `dnac_device_reachable` | gauge | - | `device`, `family`, `role`, `site` | 1 if the device is reachable. |
+| `dnac_device_reachable` | gauge | - | `device`, `family`, `role`, `site` | 1 if the device is reachable (reachabilityHealthStatus reachable or up). |
 | `dnac_device_temperature_celsius` | gauge | Cel | `device`, `family`, `role`, `site`, `stat` | Device temperature. |
 | `dnac_device_uptime_seconds` | gauge | s | `device`, `family`, `role`, `site` | Device uptime. |
-| `dnac_devices` | gauge | {device} | `family`, `health`, `reachability`, `role`, `site` | Network devices by site, family, role, reachability and health bucket (poor 1-3, fair 4-7, good 8-10). |
+| `dnac_devices` | gauge | {device} | `family`, `health`, `reachability`, `role`, `site` | Network devices by site, family, role, reachability (Assurance reachabilityHealthStatus) and health bucket (poor 1-3, fair 4-7, good 8-10). |
+| `dnac_devices_communication_state` | gauge | {device} | `communication_state`, `family`, `site` | Network devices by site, family and communication state (inventory communicationState, e.g. reachable, ping_reachable, unreachable). |
 | `dnac_devices_cpu_utilization_percent` | histogram | % | `family` | Distribution of device CPU utilisation by family. |
 | `dnac_devices_health_score` | histogram | {score} | `family` | Distribution of device health scores by family. |
 | `dnac_devices_maintenance` | gauge | {device} | `family`, `site` | Network devices in maintenance mode (only sites and families with at least one). |
