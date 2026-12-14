@@ -349,20 +349,21 @@ func Generate(seed uint64, clients, nBuildings int, epoch uint64, now time.Time)
 		onb := &api.ClientOnboarding{}
 		failed := state == "failed"
 		if failed {
+			// The stage fields carry text; latestFailureReason carries a
+			// root-cause code, and on some failed clients just "SUCCESS".
 			c.ConnectionStatus = "disconnected"
 			switch {
 			case stageRoll < 0.3 && wireless:
-				r := assocReasons[reasonRoll%len(assocReasons)]
-				onb.AssocFailureReason, onb.LatestFailureReason = s(r), s(r)
+				onb.AssocFailureReason, onb.LatestFailureReason = s(assocReasons[reasonRoll%len(assocReasons)]), s("assocRootCause")
 			case stageRoll < 0.7:
-				r := aaaReasons[reasonRoll%len(aaaReasons)]
-				onb.AAAFailureReason, onb.LatestFailureReason = s(r), s(r)
+				onb.AAAFailureReason, onb.LatestFailureReason = s(aaaReasons[reasonRoll%len(aaaReasons)]), s("aaaRootCause")
 			case stageRoll < 0.9:
-				r := dhcpReasons[reasonRoll%len(dhcpReasons)]
-				onb.DHCPFailureReason, onb.LatestFailureReason = s(r), s(r)
+				onb.DHCPFailureReason, onb.LatestFailureReason = s(dhcpReasons[reasonRoll%len(dhcpReasons)]), s("dhcpRootCause")
 			default:
-				r := otherReasons[reasonRoll%len(otherReasons)]
-				onb.OtherFailureReason, onb.LatestFailureReason = s(r), s(r)
+				onb.OtherFailureReason, onb.LatestFailureReason = s(otherReasons[reasonRoll%len(otherReasons)]), s("otherRootCause")
+			}
+			if reasonRoll%10 == 0 {
+				onb.LatestFailureReason = s("SUCCESS")
 			}
 		}
 		assoc := clamp(logNormal(rv, math.Log(120), 0.5), 10, 3000)

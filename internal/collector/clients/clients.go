@@ -80,8 +80,32 @@ var (
 	LinkErrorBounds  = []float64{1, 5, 10}
 )
 
-// noReason lists latestFailureReason values that mean "no failure".
-var noReason = map[string]bool{"": true, "n/a": true, "na": true, "none": true, "null": true, "-": true, "unknown": true}
+// noReason lists failure reason values that mean "no failure". 2.3.7.x
+// reports latestFailureReason "SUCCESS" even for some failed clients.
+var noReason = map[string]bool{"": true, "n/a": true, "na": true, "none": true, "null": true, "-": true, "unknown": true, "success": true}
+
+// reasonNames maps the root-cause codes of latestFailureReason (2.3.7.x) to
+// readable label values. Unknown values are kept as reported.
+var reasonNames = map[string]string{
+	"assocrootcause": "association",
+	"aaarootcause":   "authentication",
+	"dhcprootcause":  "dhcp",
+	"otherrootcause": "other",
+}
+
+// ReasonLabel returns the failure reason label for a client that failed in
+// stage: the readable latestFailureReason, or "unspecified (<stage>)" when
+// it is empty or means no failure (SUCCESS).
+func ReasonLabel(o *api.ClientOnboarding, stage string) string {
+	r := strings.TrimSpace(collector.Deref(o.LatestFailureReason))
+	if noReason[strings.ToLower(r)] {
+		return "unspecified (" + stage + ")"
+	}
+	if n, ok := reasonNames[strings.ToLower(r)]; ok {
+		return n
+	}
+	return r
+}
 
 // Stage returns the onboarding stage a client failed in, or "" if the client
 // did not fail onboarding. Only clients that are not connected can have
@@ -174,10 +198,8 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 		if c.Connection != nil && c.Connection.SSID != "" {
 			ssidCount[c.Connection.SSID]++
 		}
-		if Stage(c.Onboarding, isConnected(c)) != "" {
-			if r := strings.TrimSpace(collector.Deref(c.Onboarding.LatestFailureReason)); !noReason[strings.ToLower(r)] {
-				reasonCount[r]++
-			}
+		if st := Stage(c.Onboarding, isConnected(c)); st != "" {
+			reasonCount[ReasonLabel(c.Onboarding, st)]++
 		}
 	}
 	ssidOf := collector.TopN(ssidCount, cfg.ClientsMaxSSIDs)
@@ -249,12 +271,8 @@ func (Collector) Collect(ctx context.Context, env *collector.Env, s *snapshot.Sn
 		if o := c.Onboarding; o != nil {
 			if stage := Stage(o, connected); stage != "" {
 				s.Add(MOnboardFail, descOnboardFail, unitClients, 1, with(failed, attribute.String("stage", stage))...)
-				r := strings.TrimSpace(collector.Deref(o.LatestFailureReason))
-				if noReason[strings.ToLower(r)] {
-					r = "unspecified (" + stage + ")"
-				}
 				s.Add(MFailureReason, descFailureReason, unitClients, 1,
-					attribute.String("reason", reasonOf(r)), attribute.String("type", typ))
+					attribute.String("reason", reasonOf(ReasonLabel(o, stage))), attribute.String("type", typ))
 			}
 			if connected {
 				if v, ok := ms(o.AvgRunDuration); ok && v > 0 {

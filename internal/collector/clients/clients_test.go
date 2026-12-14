@@ -104,6 +104,44 @@ func TestClientsAggregation(t *testing.T) {
 	}
 }
 
+func TestFailureReasonLabels(t *testing.T) {
+	h := collectortest.New(t, mock.Options{Clients: 3000}, nil)
+	s := h.Run(t, clients.Collector{})
+	got := map[string]float64{}
+	for _, set := range s.Points(clients.MFailureReason) {
+		v, _ := set.Value("reason")
+		got[v.AsString()] += 1
+	}
+	for _, want := range []string{"association", "authentication", "dhcp", "other"} {
+		if got[want] == 0 {
+			t.Errorf("no %q reason series (got %v)", want, got)
+		}
+	}
+	unspecified := false
+	for r := range got {
+		if strings.EqualFold(r, "success") || strings.HasSuffix(strings.ToLower(r), "rootcause") {
+			t.Errorf("raw reason %q exported", r)
+		}
+		if strings.HasPrefix(r, "unspecified (") {
+			unspecified = true
+		}
+	}
+	if !unspecified {
+		t.Errorf("failed clients with latestFailureReason SUCCESS not labelled unspecified (got %v)", got)
+	}
+	str := func(v string) *string { return &v }
+	for in, want := range map[string]string{"SUCCESS": "unspecified (dhcp)", "success": "unspecified (dhcp)", "": "unspecified (dhcp)",
+		"dhcpRootCause": "dhcp", "otherRootCause": "other", "someNewCause": "someNewCause"} {
+		if g := clients.ReasonLabel(&api.ClientOnboarding{LatestFailureReason: str(in)}, "dhcp"); g != want {
+			t.Errorf("ReasonLabel(%q) = %q, want %q", in, g, want)
+		}
+	}
+	// SUCCESS alone is not a failure.
+	if st := clients.Stage(&api.ClientOnboarding{LatestFailureReason: str("SUCCESS")}, false); st != "" {
+		t.Errorf("SUCCESS gave stage %q", st)
+	}
+}
+
 func TestStageOnlyForClientsThatAreNotConnected(t *testing.T) {
 	r := "Client failed EAP authentication"
 	if got := clients.Stage(&api.ClientOnboarding{AAAFailureReason: &r}, true); got != "" {

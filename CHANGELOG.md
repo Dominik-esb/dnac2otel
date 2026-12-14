@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `clients`: `latestFailureReason` `SUCCESS` (any case) or empty is not a
+  failure reason; failed clients with it are labelled `unspecified
+  (<stage>)`. Root-cause codes are shown as association, authentication,
+  dhcp and other; unknown codes are kept as reported.
 - `clients`: the client list and count are requested for a time window
   (`--collector.clients.window`, default 10m). Without one the API returns
   every client seen in the last 24 hours, and most of those long-gone
