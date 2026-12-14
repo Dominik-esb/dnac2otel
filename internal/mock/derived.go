@@ -219,7 +219,7 @@ func (d *Dataset) networkHealth() api.NetworkHealth {
 
 // clientHealth builds the overall client health answer.
 func (d *Dataset) clientHealth() api.ClientHealth {
-	type agg struct{ total, poor, fair, good, idle, nodata, new, maint float64 }
+	type agg struct{ total, poor, fair, good, idle, nodata, new float64 }
 	by := map[string]*agg{"ALL": {}, "WIRED": {}, "WIRELESS": {}}
 	for _, c := range d.Clients {
 		if c.ConnectionStatus != "connected" {
