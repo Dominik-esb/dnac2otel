@@ -51,7 +51,14 @@ func main() {
 	}
 }
 
-const cs = `site=~"$site",type=~"$type",band=~"$band",ssid=~"$ssid"`
+// Client selectors. dnac_clients has every label; distributions have no
+// SSID; onboarding failures have no band; roaming is per site only.
+const (
+	cs = `site=~"$site",type=~"$type",band=~"$band",ssid=~"$ssid"`
+	hs = `site=~"$site",type=~"$type",band=~"$band"`
+	fs = `site=~"$site",type=~"$type",ssid=~"$ssid"`
+	rs = `site=~"$site"`
+)
 
 func bucket(metric, sel string, bound string) string {
 	return fmt.Sprintf(`sum(%s_bucket{%s,le="%s"})`, metric, sel, bound)
@@ -60,7 +67,7 @@ func bucket(metric, sel string, bound string) string {
 func clientHealth() obj {
 	g := &grid{}
 	h := "dnac_clients_health_score"
-	ov := cs + `,kind="overall"`
+	ov := hs
 	good := fmt.Sprintf("(%s - %s)", bucket(h, ov, le(10)), bucket(h, ov, le(7)))
 	fair := fmt.Sprintf("(%s - %s)", bucket(h, ov, le(7)), bucket(h, ov, le(3)))
 	poor := fmt.Sprintf("(%s - %s)", bucket(h, ov, le(3)), bucket(h, ov, le(0)))
@@ -72,7 +79,7 @@ func clientHealth() obj {
 		qi(`dnac_client_health_score_percent{type="wireless"}`, "")), 4, 4)
 	g.add(stat("Wired client health", "Percentage of wired clients in good health (client-health API).", "percent", pctHealth,
 		qi(`dnac_client_health_score_percent{type="wired"}`, "")), 4, 4)
-	g.add(stat("Healthy clients (filtered)", "Clients with health score 8-10 among clients with a score, for the selected site/type/band/SSID.", "percent", pctHealth,
+	g.add(stat("Healthy clients (filtered)", "Clients with health score 8-10 among clients with a score, for the selected site/type/band (SSID does not apply).", "percent", pctHealth,
 		qi("100 * "+good+" / "+monitored, "")), 4, 4)
 	g.add(stat("Total clients", "Clients in the client list for the selection.", "short", plain, qi(`sum(dnac_clients{`+cs+`})`, "")), 3, 4)
 	g.add(stat("Active", "Connected clients.", "short", thresholds(thr{"green", nil}), qi(`sum(dnac_clients{`+cs+`,status="connected"})`, "")), 3, 4)
@@ -83,9 +90,9 @@ func clientHealth() obj {
 	g.add(bargauge("Onboarding funnel", "Clients in the list, clients that onboarded (connected) and clients whose onboarding failed.", "short", plain, true,
 		qi(`sum(dnac_clients{`+cs+`})`, "Clients"),
 		qi(`sum(dnac_clients{`+cs+`,status="connected"})`, "Onboarded"),
-		qi(`sum(dnac_clients_onboarding_failures{`+cs+`}) or vector(0)`, "Failed onboarding")), 8, 7)
+		qi(`sum(dnac_clients_onboarding_failures{`+fs+`}) or vector(0)`, "Failed onboarding")), 8, 7)
 	g.add(bargauge("Onboarding failures by stage", "Failed clients by the stage that failed (association, authentication, DHCP, other).", "short",
-		thresholds(thr{"red", nil}), true, qi(`sum by (stage) (dnac_clients_onboarding_failures{`+cs+`})`, "{{stage}}")), 8, 7)
+		thresholds(thr{"red", nil}), true, qi(`sum by (stage) (dnac_clients_onboarding_failures{`+fs+`})`, "{{stage}}")), 8, 7)
 	conn := bargauge("Connectivity (health score)", "Clients by health score: good 8-10, fair 4-7, poor 1-3, no data.", "short", plain, true,
 		qi(good, "Good"), qi(fair, "Fair"), qi(poor, "Poor"), qi(nodata, "No data"))
 	conn["fieldConfig"].(obj)["overrides"] = []obj{
@@ -96,32 +103,31 @@ func clientHealth() obj {
 
 	g.row("Distributions")
 	g.add(histogram("Onboarding time", "Time from association to IP address for onboarded clients. Fail = clients whose onboarding failed.",
-		"dnac_clients_onboarding_duration_seconds", cs,
+		"dnac_clients_onboarding_duration_seconds", hs,
 		map[string]string{le(2): "< 2 s", le(4): "2-4 s", le(6): "4-6 s", le(8): "6-8 s", le(10): "8-10 s", "+Inf": "> 10 s", "Fail": "Fail"},
 		map[string]string{le(10): "orange", "+Inf": "red", "Fail": "dark-red"},
-		qi(`sum(dnac_clients_onboarding_failures{`+cs+`}) or vector(0)`, "Fail")), 6, 8)
+		qi(`sum(dnac_clients_onboarding_failures{`+fs+`}) or vector(0)`, "Fail")), 6, 8)
 	g.add(histogram("RSSI", "Wireless client RSSI, Catalyst Center buckets. Red/orange bars are the poor zone.",
-		"dnac_clients_rssi_dbm", cs,
+		"dnac_clients_rssi_dbm", hs,
 		map[string]string{le(-72): "< -72 dBm", le(-65): "-72 to -65", le(-55): "-64 to -55", le(-45): "-54 to -45", "+Inf": "> -45 dBm"},
 		map[string]string{le(-72): "red", le(-65): "orange", le(-55): "green", le(-45): "green", "+Inf": "green"}), 6, 8)
 	g.add(histogram("SNR", "Wireless client SNR, Catalyst Center buckets. Red/orange bars are the poor zone.",
-		"dnac_clients_snr_db", cs,
+		"dnac_clients_snr_db", hs,
 		map[string]string{le(9): "< 10 dB", le(14): "10-14", le(19): "15-19", le(39): "20-39", "+Inf": ">= 40 dB"},
 		map[string]string{le(9): "red", le(14): "orange", le(19): "yellow", le(39): "green", "+Inf": "green"}), 6, 8)
-	g.add(histogram("Connection speed", "Client data rate / link speed in Mbps.", "dnac_clients_data_rate_mbps", cs,
-		map[string]string{le(6): "<= 6", le(12): "6-12", le(24): "12-24", le(54): "24-54", le(100): "54-100", le(200): "100-200",
-			le(400): "200-400", le(800): "400-800", le(1200): "800-1200", le(2400): "1200-2400", "+Inf": "> 2400"},
-		map[string]string{le(6): "red", le(12): "red", le(24): "orange"}), 6, 8)
+	g.add(histogram("Connection speed", "Client data rate / link speed in Mbps.", "dnac_clients_data_rate_mbps", hs,
+		map[string]string{le(12): "<= 12", le(54): "12-54", le(200): "54-200", le(600): "200-600", le(1200): "600-1200", "+Inf": "> 1200"},
+		map[string]string{le(12): "red", le(54): "orange"}), 6, 8)
 
 	g.row("Site analytics")
 	site := func(expr string) string { return expr }
-	onbOK := `sum by (site) (dnac_clients_onboarding_duration_seconds_count{` + cs + `})`
-	onbFail := `(sum by (site) (dnac_clients_onboarding_failures{` + cs + `}) or (0 * ` + onbOK + `))`
+	onbOK := `sum by (site) (dnac_clients_onboarding_duration_seconds_count{` + hs + `})`
+	onbFail := `(sum by (site) (dnac_clients_onboarding_failures{` + fs + `}) or (0 * ` + onbOK + `))`
 	onbPct := "100 * " + onbOK + " / (" + onbOK + " + " + onbFail + ")"
-	onbDur := `sum by (site) (dnac_clients_onboarding_duration_seconds_sum{` + cs + `}) / ` + onbOK
-	speed := `sum by (site) (dnac_clients_data_rate_mbps_sum{` + cs + `}) / sum by (site) (dnac_clients_data_rate_mbps_count{` + cs + `})`
-	roamPct := `100 * sum by (site) (dnac_clients_roaming_successes{` + cs + `}) / sum by (site) (dnac_clients_roaming_attempts{` + cs + `}) > -1`
-	roamDur := `sum by (site) (dnac_clients_roaming_duration_seconds_sum{` + cs + `}) / sum by (site) (dnac_clients_roaming_duration_seconds_count{` + cs + `})`
+	onbDur := `sum by (site) (dnac_clients_onboarding_duration_seconds_sum{` + hs + `}) / ` + onbOK
+	speed := `sum by (site) (dnac_clients_data_rate_mbps_sum{` + hs + `}) / sum by (site) (dnac_clients_data_rate_mbps_count{` + hs + `})`
+	roamPct := `100 * sum by (site) (dnac_clients_roaming_successes{` + rs + `}) / sum by (site) (dnac_clients_roaming_attempts{` + rs + `}) > -1`
+	roamDur := `sum by (site) (dnac_clients_roaming_duration_seconds_sum{` + rs + `}) / sum by (site) (dnac_clients_roaming_duration_seconds_count{` + rs + `})`
 	t := table("Sites", "Client KPIs per site (site depth set by --collector.clients.site-depth).",
 		map[string]string{"site": "Site", "Value #A": "Clients", "Value #B": "Onboarding success", "Value #C": "Onboarding time",
 			"Value #D": "Connection speed (Mbps)", "Value #E": "Roaming success", "Value #F": "Roaming time"},
@@ -147,20 +153,22 @@ func clientHealth() obj {
 		q(`sum by (status) (dnac_clients{`+cs+`})`, "{{status}}"))), 12, 8)
 	g.add(bargauge("Top failure reasons", "Clients by latest failure reason (top N, rest as other).", "short", thresholds(thr{"orange", nil}), true,
 		qi(`sort_desc(sum by (reason) (dnac_clients_failure_reasons{type=~"$type"}))`, "{{reason}}")), 12, 8)
-	g.add(histogram("Onboarding step durations", "Association, authentication and DHCP durations (all steps combined; select a step with the query).",
-		"dnac_clients_onboarding_step_duration_seconds", cs,
-		map[string]string{le(0.1): "< 0.1 s", le(0.25): "0.1-0.25", le(0.5): "0.25-0.5", le(1): "0.5-1", le(2): "1-2", le(5): "2-5", le(10): "5-10", "+Inf": "> 10 s"},
-		map[string]string{le(5): "orange", le(10): "red", "+Inf": "red"}), 12, 8)
+	g.add(histogram("Onboarding step durations", "Association, authentication and DHCP durations, all steps combined (by client type only, no site).",
+		"dnac_clients_onboarding_step_duration_seconds", `type=~"$type"`,
+		map[string]string{le(0.5): "< 0.5 s", le(1): "0.5-1 s", le(2): "1-2 s", le(5): "2-5 s", "+Inf": "> 5 s"},
+		map[string]string{le(5): "orange", "+Inf": "red"}), 12, 8)
 
 	vars := []obj{
 		labelVar("site", "Site", "dnac_clients", "site", true),
 		labelVar("type", "Type", "dnac_clients", "type", true),
 		labelVar("band", "Band", "dnac_clients", "band", true),
-		labelVar("ssid", "SSID", "dnac_clients", "ssid", true),
+		withDesc(labelVar("ssid", "SSID", "dnac_clients", "ssid", true), "Applies to client counts and onboarding failures; distributions have no SSID label."),
 	}
 	return dashboard("dnac2otel-client-health", "Catalyst Center / Client Health",
 		"Rebuild of the Catalyst Center Client Health page from dnac2otel metrics.", []string{"clients"}, vars, g)
 }
+
+func withDesc(v obj, d string) obj { v["description"] = d; return v }
 
 func colorOverride(name, color string) obj {
 	return obj{"matcher": obj{"id": "byName", "options": name}, "properties": []obj{{"id": "color", "value": obj{"mode": "fixed", "fixedColor": color}}}}
@@ -176,7 +184,7 @@ func networkHealth() obj {
 	g.add(stat("Fair", "Devices with health 4-7.", "short", thresholds(thr{"orange", nil}), qi(`sum(dnac_devices{`+dsel+`,health="fair"}) or vector(0)`, "")), 3, 4)
 	g.add(stat("Poor", "Devices with health 1-3.", "short", thresholds(thr{"red", nil}), qi(`sum(dnac_devices{`+dsel+`,health="poor"}) or vector(0)`, "")), 3, 4)
 	g.add(stat("No data", "Devices without a health score.", "short", thresholds(thr{"text", nil}), qi(`sum(dnac_devices{`+dsel+`,health="no_data"}) or vector(0)`, "")), 3, 4)
-	g.add(stat("Maintenance", "Devices in maintenance mode.", "short", thresholds(thr{"blue", nil}), qi(`sum(dnac_devices_maintenance{site=~"$site",family=~"$family"})`, "")), 4, 4)
+	g.add(stat("Maintenance", "Devices in maintenance mode.", "short", thresholds(thr{"blue", nil}), qi(`sum(dnac_devices_maintenance{site=~"$site",family=~"$family"}) or vector(0)`, "")), 4, 4)
 
 	g.row("Health by category, role and family")
 	g.add(bargauge("Health score by category", "Network health score per device category.", "percent", pctHealth, true,
@@ -197,7 +205,7 @@ func networkHealth() obj {
 		qt(`sum by (site) (dnac_devices{`+dsel+`,health="good"})`),
 		qt(`sum by (site) (dnac_devices{`+dsel+`,health="poor"}) or 0 * sum by (site) (dnac_devices{`+dsel+`})`),
 		qt(`sum by (site) (dnac_devices{`+dsel+`,reachability="unreachable"}) or 0 * sum by (site) (dnac_devices{`+dsel+`})`),
-		qt(`sum by (site) (dnac_devices_maintenance{site=~"$site",family=~"$family"})`),
+		qt(`sum by (site) (dnac_devices_maintenance{site=~"$site",family=~"$family"}) or 0 * sum by (site) (dnac_devices{`+dsel+`})`),
 		qt(`100 * sum by (site) (dnac_devices{`+dsel+`,health="good"}) / sum by (site) (dnac_devices{`+dsel+`,health!="no_data"})`))
 	colorCells(t, "Good %", pctHealth)
 	g.add(t, 24, 8)
@@ -206,10 +214,10 @@ func networkHealth() obj {
 	rf := `site=~"$site",band=~"$band"`
 	g.add(stat("AP radios", "Radios in the selection.", "short", plain, qi(`sum(dnac_ap_radios{`+rf+`})`, "")), 4, 8)
 	g.add(histogram("Noise floor", "AP radio noise (dBm). Above -85 dBm is noisy.", "dnac_ap_radio_noise_dbm", rf,
-		map[string]string{le(-100): "<= -100", le(-95): "-100 to -95", le(-90): "-95 to -90", le(-85): "-90 to -85", le(-80): "-85 to -80", le(-75): "-80 to -75", "+Inf": "> -75"},
-		map[string]string{le(-80): "orange", le(-75): "red", "+Inf": "red"}), 7, 8)
-	pct := map[string]string{le(10): "0-10%", le(20): "10-20%", le(30): "20-30%", le(40): "30-40%", le(50): "40-50%", le(60): "50-60%", le(70): "60-70%", le(80): "70-80%", le(90): "80-90%", "+Inf": "90-100%"}
-	hot := map[string]string{le(60): "orange", le(70): "orange", le(80): "red", le(90): "red", "+Inf": "red"}
+		map[string]string{le(-95): "<= -95", le(-90): "-95 to -90", le(-85): "-90 to -85", le(-80): "-85 to -80", "+Inf": "> -80"},
+		map[string]string{le(-80): "orange", "+Inf": "red"}), 7, 8)
+	pct := map[string]string{le(20): "0-20%", le(40): "20-40%", le(60): "40-60%", le(80): "60-80%", "+Inf": "80-100%"}
+	hot := map[string]string{le(60): "orange", le(80): "red", "+Inf": "red"}
 	g.add(histogram("Interference", "AP radio interference (%).", "dnac_ap_radio_interference_percent", rf, pct, hot), 6, 8)
 	g.add(histogram("Channel utilisation", "AP radio channel utilisation (%).", "dnac_ap_radio_utilization_percent", rf, pct, hot), 7, 8)
 	g.add(table("RF per site and band", "Average radio metrics per site and band.",
@@ -254,7 +262,7 @@ func sites() obj {
 		qt(`max by (site, site_type) (dnac_site_clients_good_health_percent{`+st+`,type="all"})`),
 		qt(`max by (site, site_type) (dnac_site_devices{`+st+`,role="all"})`),
 		qt(`max by (site, site_type) (dnac_site_clients{`+st+`,type="all"})`),
-		qt(`max by (site, site_type) (dnac_site_issues{`+st+`,priority="all"})`),
+		qt(`sum by (site, site_type) (dnac_site_issues{`+st+`})`),
 		qt(`max by (site, site_type) (dnac_site_issues{`+st+`,priority="p1"})`),
 		qt(`max by (site, site_type) (dnac_site_issues{`+st+`,priority="p2"})`),
 		qt(`max by (site, site_type) (dnac_site_client_data_usage_bytes{`+st+`})`))
@@ -271,11 +279,11 @@ func sites() obj {
 	g.add(stat("Wireless client health", "", "percent", pctHealth, qi(`avg(dnac_site_clients_good_health_percent{`+sel+`,type="wireless"})`, "")), 4, 4)
 	g.add(stat("Devices", "", "short", plain, qi(`sum(dnac_site_devices{`+sel+`,role="all"})`, "")), 2, 4)
 	g.add(stat("Clients", "", "short", plain, qi(`sum(dnac_site_clients{`+sel+`,type="all"})`, "")), 2, 4)
-	g.add(stat("Open issues", "", "short", thresholds(thr{"green", nil}, thr{"orange", 1}, thr{"red", 10}), qi(`sum(dnac_site_issues{`+sel+`,priority="all"})`, "")), 4, 4)
-	g.add(bargauge("Device health by role", "Percentage of devices in good health per role.", "percent", pctHealth, true,
-		qi(`avg by (role) (dnac_site_devices_good_health_percent{`+sel+`,role!="all"})`, "{{role}}")), 8, 8)
+	g.add(stat("Open issues", "", "short", thresholds(thr{"green", nil}, thr{"orange", 1}, thr{"red", 10}), qi(`sum(dnac_site_issues{`+sel+`})`, "")), 4, 4)
+	g.add(bargauge("Device health by role", "Percentage of devices in good health per role. Only \"all\" unless --collector.site_health.device-roles is set.", "percent", pctHealth, true,
+		qi(`avg by (role) (dnac_site_devices_good_health_percent{`+sel+`})`, "{{role}}")), 8, 8)
 	g.add(bargauge("Issues by priority", "", "short", thresholds(thr{"orange", nil}), true,
-		qi(`sum by (priority) (dnac_site_issues{`+sel+`,priority!="all"})`, "{{priority}}")), 8, 8)
+		qi(`sum by (priority) (dnac_site_issues{`+sel+`})`, "{{priority}}")), 8, 8)
 	g.add(bargauge("Clients by type", "", "short", plain, true, qi(`sum by (type) (dnac_site_clients{`+sel+`,type!="all"})`, "{{type}}")), 8, 8)
 	g.add(timeseries("Health over time", "", "percent",
 		q(`dnac_site_devices_good_health_percent{`+sel+`,role="all"}`, "network {{site}}"),
@@ -384,7 +392,8 @@ func exporterHealth() obj {
 	g.row("Collectors")
 	g.add(stat("Collectors failing", "Enabled collectors whose last run failed.", "short", thresholds(thr{"green", nil}, thr{"red", 1}),
 		qi(`count(dnac2otel_collector_success == 0) or vector(0)`, "")), 6, 4)
-	g.add(stat("Exported series", "Series in all collector snapshots.", "short", plain, qi(`sum(dnac2otel_collector_series)`, "")), 6, 4)
+	g.add(stat("Exported series", "Prometheus series in all collector snapshots (histogram buckets counted). Keep below ~15k; see README sizing.", "short",
+		thresholds(thr{"green", nil}, thr{"orange", 15000}, thr{"red", 30000}), qi(`sum(dnac2otel_collector_series)`, "")), 6, 4)
 	g.add(stat("API requests / min", "", "short", plain, qi(`sum(rate(dnac2otel_api_requests_total[$__rate_interval])) * 60`, "")), 6, 4)
 	g.add(stat("Version", "", "short", plain, target{expr: `dnac2otel_build_info`, legend: "{{version}}", instant: true}), 6, 4)
 	t := table("Collector status", "",
@@ -413,6 +422,13 @@ func exporterHealth() obj {
 		q(`sum(rate(dnac2otel_api_rate_limit_wait_seconds_total[$__rate_interval]))`, "limiter wait (s/s)"),
 		q(`sum(rate(dnac2otel_api_throttled_total[$__rate_interval])) or vector(0)`, "429 / s")), 6, 8)
 	g.add(timeseries("Token refreshes", "", "short", q(`sum by (result) (increase(dnac2otel_token_refreshes_total[$__rate_interval]))`, "{{result}}")), 6, 8)
+
+	g.row("OTLP export (empty when only /metrics is scraped)")
+	g.add(stat("Points in last export", "Data points sent in the last OTLP export.", "short", plain, qi(`max(dnac2otel_otlp_export_points)`, "")), 6, 5)
+	g.add(stat("Failed exports (1h)", "OTLP exports with at least one rejected request in the last hour; the exporter log has the reason.", "short",
+		thresholds(thr{"green", nil}, thr{"red", 1}), qi(`sum(increase(dnac2otel_otlp_exports_total{result="error"}[1h])) or vector(0)`, "")), 6, 5)
+	g.add(timeseries("OTLP requests by result", "Large exports are split into requests of --otlp.max-batch-series points.", "short",
+		q(`sum by (result) (increase(dnac2otel_otlp_requests_total[$__rate_interval]))`, "{{result}}")), 12, 5)
 
 	return dashboard("dnac2otel-exporter-health", "Catalyst Center / Exporter Health", "Self metrics of the dnac2otel exporter.", []string{"exporter"}, nil, g)
 }

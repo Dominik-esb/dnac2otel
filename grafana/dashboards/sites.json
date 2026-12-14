@@ -259,7 +259,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "max by (site, site_type) (dnac_site_issues{site_type=~\"$site_type\",priority=\"all\"})",
+          "expr": "sum by (site, site_type) (dnac_site_issues{site_type=~\"$site_type\"})",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -818,7 +818,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(dnac_site_issues{site=~\"$site\",priority=\"all\"})",
+          "expr": "sum(dnac_site_issues{site=~\"$site\"})",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -834,7 +834,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Percentage of devices in good health per role.",
+      "description": "Percentage of devices in good health per role. Only \"all\" unless --collector.site_health.device-roles is set.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -893,7 +893,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "avg by (role) (dnac_site_devices_good_health_percent{site=~\"$site\",role!=\"all\"})",
+          "expr": "avg by (role) (dnac_site_devices_good_health_percent{site=~\"$site\"})",
           "format": "time_series",
           "instant": true,
           "legendFormat": "{{role}}",
@@ -960,7 +960,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (priority) (dnac_site_issues{site=~\"$site\",priority!=\"all\"})",
+          "expr": "sum by (priority) (dnac_site_issues{site=~\"$site\"})",
           "format": "time_series",
           "instant": true,
           "legendFormat": "{{priority}}",

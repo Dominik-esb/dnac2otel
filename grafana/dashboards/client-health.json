@@ -178,7 +178,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Clients with health score 8-10 among clients with a score, for the selected site/type/band/SSID.",
+      "description": "Clients with health score 8-10 among clients with a score, for the selected site/type/band (SSID does not apply).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -233,7 +233,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "100 * (sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"10\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"7\"})) / (sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"+Inf\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"0\"}))",
+          "expr": "100 * (sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"10\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"7\"})) / (sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"+Inf\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"0\"}))",
           "format": "time_series",
           "instant": true,
           "legendFormat": "",
@@ -591,7 +591,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) or vector(0)",
+          "expr": "sum(dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\"}) or vector(0)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "Failed onboarding",
@@ -658,7 +658,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (stage) (dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"})",
+          "expr": "sum by (stage) (dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\"})",
           "format": "time_series",
           "instant": true,
           "legendFormat": "{{stage}}",
@@ -787,7 +787,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "(sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"10\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"7\"}))",
+          "expr": "(sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"10\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"7\"}))",
           "format": "time_series",
           "instant": true,
           "legendFormat": "Good",
@@ -800,7 +800,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "(sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"7\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"3\"}))",
+          "expr": "(sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"7\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"3\"}))",
           "format": "time_series",
           "instant": true,
           "legendFormat": "Fair",
@@ -813,7 +813,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "(sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"3\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"0\"}))",
+          "expr": "(sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"3\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"0\"}))",
           "format": "time_series",
           "instant": true,
           "legendFormat": "Poor",
@@ -826,7 +826,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"0\"})",
+          "expr": "sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"0\"})",
           "format": "time_series",
           "instant": true,
           "legendFormat": "No data",
@@ -1013,7 +1013,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (le) (dnac_clients_onboarding_duration_seconds_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"})",
+          "expr": "sum by (le) (dnac_clients_onboarding_duration_seconds_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\"})",
           "format": "heatmap",
           "instant": true,
           "legendFormat": "{{le}}",
@@ -1026,7 +1026,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) or vector(0)",
+          "expr": "sum(dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\"}) or vector(0)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "Fail",
@@ -1190,7 +1190,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (le) (dnac_clients_rssi_dbm_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"})",
+          "expr": "sum by (le) (dnac_clients_rssi_dbm_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\"})",
           "format": "heatmap",
           "instant": true,
           "legendFormat": "{{le}}",
@@ -1354,7 +1354,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (le) (dnac_clients_snr_db_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"})",
+          "expr": "sum by (le) (dnac_clients_snr_db_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\"})",
           "format": "heatmap",
           "instant": true,
           "legendFormat": "{{le}}",
@@ -1398,19 +1398,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "\u003e 2400"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "100"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "54-100"
+                "value": "\u003e 1200"
               }
             ]
           },
@@ -1422,7 +1410,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "6-12"
+                "value": "\u003c= 12"
               },
               {
                 "id": "color",
@@ -1441,7 +1429,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "800-1200"
+                "value": "600-1200"
               }
             ]
           },
@@ -1453,19 +1441,19 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "100-200"
+                "value": "54-200"
               }
             ]
           },
           {
             "matcher": {
               "id": "byName",
-              "options": "24"
+              "options": "54"
             },
             "properties": [
               {
                 "id": "displayName",
-                "value": "12-24"
+                "value": "12-54"
               },
               {
                 "id": "color",
@@ -1479,67 +1467,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "2400"
+              "options": "600"
             },
             "properties": [
               {
                 "id": "displayName",
-                "value": "1200-2400"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "400"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "200-400"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "54"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "24-54"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "6"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "\u003c= 6"
-              },
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "red",
-                  "mode": "fixed"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "800"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "400-800"
+                "value": "200-600"
               }
             ]
           }
@@ -1576,7 +1509,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (le) (dnac_clients_data_rate_mbps_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"})",
+          "expr": "sum by (le) (dnac_clients_data_rate_mbps_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\"})",
           "format": "heatmap",
           "instant": true,
           "legendFormat": "{{le}}",
@@ -1747,7 +1680,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "100 * sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) / (sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) + (sum by (site) (dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) or (0 * sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}))))",
+          "expr": "100 * sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) / (sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) + (sum by (site) (dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\"}) or (0 * sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"}))))",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -1760,7 +1693,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (site) (dnac_clients_onboarding_duration_seconds_sum{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) / sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"})",
+          "expr": "sum by (site) (dnac_clients_onboarding_duration_seconds_sum{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) / sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"})",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -1773,7 +1706,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (site) (dnac_clients_data_rate_mbps_sum{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) / sum by (site) (dnac_clients_data_rate_mbps_count{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"})",
+          "expr": "sum by (site) (dnac_clients_data_rate_mbps_sum{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) / sum by (site) (dnac_clients_data_rate_mbps_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"})",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -1786,7 +1719,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "100 * sum by (site) (dnac_clients_roaming_successes{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) / sum by (site) (dnac_clients_roaming_attempts{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) \u003e -1",
+          "expr": "100 * sum by (site) (dnac_clients_roaming_successes{site=~\"$site\"}) / sum by (site) (dnac_clients_roaming_attempts{site=~\"$site\"}) \u003e -1",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -1799,7 +1732,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (site) (dnac_clients_roaming_duration_seconds_sum{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) / sum by (site) (dnac_clients_roaming_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"})",
+          "expr": "sum by (site) (dnac_clients_roaming_duration_seconds_sum{site=~\"$site\"}) / sum by (site) (dnac_clients_roaming_duration_seconds_count{site=~\"$site\"})",
           "format": "table",
           "instant": true,
           "legendFormat": "",
@@ -1897,7 +1830,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "bottomk(3, 100 * sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) / (sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) + (sum by (site) (dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) or (0 * sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"})))))",
+          "expr": "bottomk(3, 100 * sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) / (sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) + (sum by (site) (dnac_clients_onboarding_failures{site=~\"$site\",type=~\"$type\",ssid=~\"$ssid\"}) or (0 * sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"})))))",
           "format": "time_series",
           "instant": true,
           "legendFormat": "{{site}}",
@@ -1972,7 +1905,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "topk(3, sum by (site) (dnac_clients_onboarding_duration_seconds_sum{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) / sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}))",
+          "expr": "topk(3, sum by (site) (dnac_clients_onboarding_duration_seconds_sum{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) / sum by (site) (dnac_clients_onboarding_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"}))",
           "format": "time_series",
           "instant": true,
           "legendFormat": "{{site}}",
@@ -2047,7 +1980,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "bottomk(3, sum by (site) (dnac_clients_data_rate_mbps_sum{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) / sum by (site) (dnac_clients_data_rate_mbps_count{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}))",
+          "expr": "bottomk(3, sum by (site) (dnac_clients_data_rate_mbps_sum{site=~\"$site\",type=~\"$type\",band=~\"$band\"}) / sum by (site) (dnac_clients_data_rate_mbps_count{site=~\"$site\",type=~\"$type\",band=~\"$band\"}))",
           "format": "time_series",
           "instant": true,
           "legendFormat": "{{site}}",
@@ -2122,7 +2055,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "bottomk(3, 100 * sum by (site) (dnac_clients_roaming_successes{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) / sum by (site) (dnac_clients_roaming_attempts{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) \u003e -1)",
+          "expr": "bottomk(3, 100 * sum by (site) (dnac_clients_roaming_successes{site=~\"$site\"}) / sum by (site) (dnac_clients_roaming_attempts{site=~\"$site\"}) \u003e -1)",
           "format": "time_series",
           "instant": true,
           "legendFormat": "{{site}}",
@@ -2197,7 +2130,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "topk(3, sum by (site) (dnac_clients_roaming_duration_seconds_sum{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}) / sum by (site) (dnac_clients_roaming_duration_seconds_count{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"}))",
+          "expr": "topk(3, sum by (site) (dnac_clients_roaming_duration_seconds_sum{site=~\"$site\"}) / sum by (site) (dnac_clients_roaming_duration_seconds_count{site=~\"$site\"}))",
           "format": "time_series",
           "instant": true,
           "legendFormat": "{{site}}",
@@ -2290,7 +2223,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "100 * (sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"10\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"7\"})) / (sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"+Inf\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\",kind=\"overall\",le=\"0\"}))",
+          "expr": "100 * (sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"10\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"7\"})) / (sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"+Inf\"}) - sum(dnac_clients_health_score_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",le=\"0\"}))",
           "format": "time_series",
           "instant": false,
           "legendFormat": "selection (client list)",
@@ -2444,7 +2377,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Association, authentication and DHCP durations (all steps combined; select a step with the query).",
+      "description": "Association, authentication and DHCP durations, all steps combined (by client type only, no site).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2472,7 +2405,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "\u003e 10 s"
+                "value": "\u003e 5 s"
               },
               {
                 "id": "color",
@@ -2480,30 +2413,6 @@
                   "fixedColor": "red",
                   "mode": "fixed"
                 }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "0.1"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "\u003c 0.1 s"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "0.25"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "0.1-0.25"
               }
             ]
           },
@@ -2515,7 +2424,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "0.25-0.5"
+                "value": "\u003c 0.5 s"
               }
             ]
           },
@@ -2527,26 +2436,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "0.5-1"
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "10"
-            },
-            "properties": [
-              {
-                "id": "displayName",
-                "value": "5-10"
-              },
-              {
-                "id": "color",
-                "value": {
-                  "fixedColor": "red",
-                  "mode": "fixed"
-                }
+                "value": "0.5-1 s"
               }
             ]
           },
@@ -2558,7 +2448,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "1-2"
+                "value": "1-2 s"
               }
             ]
           },
@@ -2570,7 +2460,7 @@
             "properties": [
               {
                 "id": "displayName",
-                "value": "2-5"
+                "value": "2-5 s"
               },
               {
                 "id": "color",
@@ -2614,7 +2504,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum by (le) (dnac_clients_onboarding_step_duration_seconds_bucket{site=~\"$site\",type=~\"$type\",band=~\"$band\",ssid=~\"$ssid\"})",
+          "expr": "sum by (le) (dnac_clients_onboarding_step_duration_seconds_bucket{type=~\"$type\"})",
           "format": "heatmap",
           "instant": true,
           "legendFormat": "{{le}}",
@@ -2759,6 +2649,7 @@
           "uid": "${datasource}"
         },
         "definition": "label_values(dnac_clients, ssid)",
+        "description": "Applies to client counts and onboarding failures; distributions have no SSID label.",
         "hide": 0,
         "includeAll": true,
         "label": "SSID",
