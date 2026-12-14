@@ -37,7 +37,8 @@ jobs:
           go-version-file: go.mod
       - uses: golangci/golangci-lint-action@v8
         with:
-          version: latest
+          # Keep in step with GOLANGCI_LINT_VERSION in the Makefile.
+          version: v2.16.0
 
   docker:
     runs-on: ubuntu-latest

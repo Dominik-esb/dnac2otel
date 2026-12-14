@@ -23,8 +23,11 @@ vet:
 fmt:
 	@out=$$(gofmt -l $(GOFILES)); if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 
+# Same version as the lint job in .github/workflows/ci.yml.
+GOLANGCI_LINT_VERSION ?= v2.16.0
+
 lint:
-	@if command -v golangci-lint >/dev/null; then golangci-lint run; else echo "golangci-lint not installed, skipping"; fi
+	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...
 
 docs: ## Regenerate the metric table (docs/metrics.md and README) from a mock run
 	go run ./cmd/dnac2otel docs > docs/metrics.md

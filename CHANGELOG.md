@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- golangci-lint is pinned: CI and `make lint` both use v2.16.0.
 - `clients`: `latestFailureReason` `SUCCESS` (any case) or empty is not a
   failure reason; failed clients with it are labelled `unspecified
   (<stage>)`. Root-cause codes are shown as association, authentication,
